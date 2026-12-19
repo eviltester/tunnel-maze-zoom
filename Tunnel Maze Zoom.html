@@ -604,6 +604,8 @@ function placeFields(z,rank){
 // Each acoustic signature is a short synthesized sound effect, in seconds and Hz.
 // Band-limited noise, motor sweeps and impulse trains are rendered once per audio context.
 const signatures={
+ Nest:[.39,284,68,.58,3,1.6],Factory:[.46,107,1070,.37,4,1.8],
+ Hive:[.32,1740,360,.72,8,1.4],Gate:[.58,473,59,.34,5,1.8],
  Sentry:[.23,860,120,.42,2,1.48],Hunter:[.35,165,790,.22,3,.98],
  Gunner:[.17,1320,85,.75,2,1.6],Phantom:[.56,1520,270,.61,1,2.1],
  Splitter:[.21,1930,450,.39,4,1.3],Trapper:[.31,420,235,.58,6,1.72],
@@ -668,6 +670,7 @@ function listen(dt){
   v.vol.gain.setTargetAtTime(v.level*b.gain,ac.currentTime,.026);
   v.pan.pan.setTargetAtTime(b.pan,ac.currentTime,.026)
  }
+ if(power<=0)for(const g of generators)if(g.waves<3)consider(g,g.spec.name,[g.x,g.z],.21);
  for(const o of mobs)if(Math.abs(o.z-hero.z)<9)consider(o,kinds[o.kind],pos(o));
  for(const f of fields){
   if(f.used||f.x<0||Math.abs(f.z-hero.z)>7)continue;
@@ -1157,6 +1160,7 @@ function placeHeart(reward){
  const preferred=[2,3,1,3,2][mod(seed+level,5)];
  const avoid=new Set(),taken=new Set(),id=(x,z)=>z*N+x;
  for(const o of items)if(o.pill||o.bolt||o.gun!=null||o.heart)taken.add(id(o.x,o.z));
+ for(const g of generators)taken.add(id(g.x,g.z));
  for(const v of portals)if(!v.used)avoid.add(id(v.x,v.z));
  for(const f of fields)if(f.type==='arc'||f.type==='slide')taken.add(id(f.x,f.z));
  const queue=[[hero.x,z0,0]],seen=new Set([id(hero.x,z0)]);
@@ -1196,7 +1200,120 @@ function drawHeart(){
  circle(-.16,-.16,.057,'white')
 }
 
+const generatorTypes=[
+ {name:'Nest',colour:'#ff6851',hits:3,delay:4,spawn:[0],points:300},
+ {name:'Factory',colour:'#ce83ff',hits:4,delay:5,spawn:[1],points:500},
+ {name:'Hive',colour:'#ffce47',hits:4,delay:5,spawn:[7,7,7],points:600},
+ {name:'Gate',colour:'#52dfff',hits:5,delay:4.5,spawn:[0,1],points:800}
+];
+let generators=[];
+function installGenerator(type,x,z){
+ const spec=generatorTypes[type];
+ generators.push({type,x,z,spec,hp:spec.hits,flash:0,timer:1.6,waves:0,warning:false});
+ items=items.filter(o=>o.x!==x||o.z!==z)
+}
+function generatorSpot(x,z){
+ return !items.some(o=>o.x===x&&o.z===z&&(o.heart||o.pill||o.bolt||o.gun!=null))&&
+  !portals.some(o=>o.x===x&&o.z===z)&&!fields.some(o=>o.x===x&&o.z===z)
+}
+function placeGenerators(){
+ if(world<1)return;
+ const count=1+Number(world>=3&&pressure>.35)+Number(world>=6&&pressure>.68);
+ const last=stage[5]-(boss?8:3),types=Math.min(3,world);
+ // Prefer clear firing lanes just off the starting route. Leave the central lane open.
+ const routes=routeMap();
+ for(let i=0;i<count;i++){
+  const target=Math.round(4+(last-4)*(i+.38)/count);
+  const lane=mod(hero.x+(i%2?-1:1)*(1+mod(chapter+world,3)+i*stage[1]),N);
+  let high=-Infinity,spot;
+  for(let z=Math.max(3,target-2);z<=Math.min(last,target+2);z++)for(let x=0;x<N;x++){
+   if(routes[z*N+x]===30000||!open(x,z,'s')||walls[z-1][x].slider||!generatorSpot(x,z))continue;
+   if(generators.some(g=>Math.abs(g.z-z)<3))continue;
+   const weight=-Math.abs(z-target)*3-Math.abs(mod(x-lane+N/2,N)-N/2)+(open(x,z-1,'s')?3:0)+(open(x,z,'a')&&open(x,z,'d')?2:0);
+   if(weight>high){high=weight;spot={x,z}}
+  }
+  if(spot)installGenerator(mod(world-1+chapter+i,types),spot.x,spot.z)
+ }
+}
+function placeGate(){
+ if(!world||demo)return;
+ const z=stage[5]-3;
+ for(const dx of [2,-2,3,-3,4,-4]){
+  const x=mod(hero.x+dx,N);
+  if(generatorSpot(x,z)){installGenerator(3,x,z);break}
+ }
+}
+function updateGenerators(dt,p){
+ if(!generators.length)return;
+ generators=generators.filter(g=>{
+  if(g.z<rimDepth||g.type===3&&!boss)return false;
+  const q=[g.x,g.z],spec=g.spec;
+  g.flash=Math.max(0,g.flash-dt);
+  const eaten=power>0&&near(p,q);
+  if(!eaten)for(const b of shots)if(b.life>0&&near(pos(b),q)){
+   b.life=0;g.flash=.14;g.hp--;burst(q,spec.colour);noise(170,.1,.06);
+   if(!g.hp)break
+  }
+  if(eaten||!g.hp){
+   bonusScore(spec.points);defeat(q,{kind:[0,1,4,3][g.type]},eaten);
+   floatText(q,(g.type===3?'PORTAL':spec.name.toUpperCase())+' +'+spec.points,eaten?lime:spec.colour);
+   noise(eaten?930:125,.36,.14);return false
+  }
+  if(power>0){g.timer=Math.max(1.1,g.timer);g.warning=false;return true}
+  const distance=bearing(q).distance;
+  if(g.waves>=3)return true;
+  if(distance>(g.type===2?3.5:6.5)){g.timer=Math.max(1.1,g.timer);g.warning=false;return true}
+  g.timer-=dt;
+  if(g.timer<=1&&!g.warning){g.warning=true;spatial(spec.name,q,.32)}
+  if(g.timer>0||distance<1.4)return true;
+  // Cap nearby pressure and never create an enemy on the ship.
+  let room=6;
+  for(const o of mobs){
+   const [x,z]=pos(o);
+   if(Math.hypot(mod(x-g.x+N/2,N)-N/2,z-g.z)<2.6)room--
+  }
+  if(room<=0){g.timer=1.4;g.warning=false;return true}
+  const lanes=['a','d','s','w'].filter(d=>open(g.x,g.z,d)&&g.z+dirs[d][1]>rimDepth&&g.z+dirs[d][1]<stage[5]);
+  if(!lanes.length)return true;
+  const size=Math.min(room,spec.spawn.length);
+  for(let i=0;i<size;i++){
+   const o=equip(actor(g.x,g.z),spec.spawn[i]);
+   o.shell=.32;step(o,lanes[(i+g.waves)%lanes.length]);mobs.push(o)
+  }
+  g.timer=spec.delay;g.waves++;g.warning=false;g.flash=.18;burst(q,spec.colour);spatial(spec.name,q,.35);
+  return true
+ })
+}
+function drawGenerator(g){
+ const ink=power>0?lime:g.flash>0?'#fff':g.waves>=3?'#8792a5':g.spec.colour;
+ const pulse=g.warning&&power<=0 ? .5+.5*Math.sin(t*22) : 0;
+ glow(0,0,.72+.22*pulse,ink+'99');
+ circle(0,0,.43,'#06091e');c.lineWidth=.034;c.strokeStyle=ink;c.stroke();
+ c.save();c.rotate(t*(g.type===3?-1:1));
+ for(let i=0;i<6;i++){
+  c.rotate(pi/3);path([[-.1,-.36],[0,-.49],[.1,-.36]],ink)
+ }
+ c.restore();
+ c.lineWidth=.045;c.strokeStyle=ink;
+ if(g.type===0){
+  for(let i=0;i<3;i++){c.rotate(2*pi/3);circle(0,-.15,.093,ink)}
+ }else if(g.type===1){
+  for(const y of [-.1,.08])path([[-.22,y+.1],[0,y-.09],[.22,y+.1],[.22,y+.19],[0,y],[-.22,y+.19]],ink)
+ }else if(g.type===2){
+  for(let i=0;i<6;i++){c.rotate(pi/3);circle(0,-.2,.064,ink)}
+  circle(0,0,.09,ink)
+ }else{
+  c.rotate(-t*2);for(let j=0;j<3;j++){c.rotate(.45);let r=.21-j*.06;c.strokeRect(-r,-r,r*2,r*2)}
+ }
+ if(g.warning&&power<=0){c.lineWidth=.025;circle(0,0,.10+.12*pulse,'#fff');c.beginPath();c.arc(0,0,.54+.13*pulse,0,2*pi);c.stroke()}
+ const size=.88/g.spec.hits;
+ c.fillStyle='#030918';c.fillRect(-.48,-.71,.96,.16);
+ for(let i=0;i<g.spec.hits;i++){c.fillStyle=i<g.hp?ink:'#374158';c.fillRect(-.44+i*size,-.68,size-.023,.095)}
+}
+
+
 function resetExtras(){
+ generators=[];
  resetChains();extraScore=slow=beat=gravity=0;lastEscape=-10;closeArmed=false;
  trail=[];labels=[];rings=[];track=[];fields=[];portals=[];enemyRounds=[];
  boss=mobs.find(o=>o.kind===6)||null;
@@ -1206,7 +1323,7 @@ function resetExtras(){
  if(diff===2)for(let z=4;z<stage[5];z+=2)mobs.push(equip(actor(Math.floor(rng()*N),z),1+Math.floor(rng()*5)));
  ghost=!demo&&ghostOn&&(fixedRun())?read(ghostId(),{}).path||[]:[];
  addFeatures(0,stage[5]);
- if(!menu&&!demo){placeHeart(false);deliverHearts()}
+ if(!menu&&!demo){placeHeart(false);placeGenerators();deliverHearts()}
 }
 function addFeatures(first,end){
  const rng=randomStream(seed^first^0x77961);
@@ -1309,7 +1426,7 @@ function flyShot(o,dt){
 function spawnArenaPill(){
  const z=boss.z-2;
  let x=mod(hero.x+(boss.pillSide?1:-1),N);
- while(items.some(o=>o.heart&&o.z===z&&o.x===x))x=mod(x+1,N);
+ while(generators.some(o=>o.x===x&&o.z===z)||items.some(o=>o.heart&&o.z===z&&o.x===x))x=mod(x+1,N);
  boss.pillSide=!boss.pillSide;
  items=items.filter(o=>o.z!==z||o.x!==x);
  items.push({x,z,pill:true,arena:true});
@@ -1319,6 +1436,7 @@ function bossStep(dt,p){
  if(!boss.active&&p[1]>=stage[5]-6){
   boss.active=true;boss.x=boss.X=hero.x;
   for(let z=stage[5]-6;z<stage[5];z++)for(const cell of walls[z])cell.b=cell.r=false;
+  placeGate();
   if(devourer()){
    items=items.filter(o=>!o.pill||o.z<stage[5]-6);
    spawnArenaPill()
@@ -1435,7 +1553,8 @@ const showcase=[
  ['POWER PILL','Grab gold, then eat the lime patrol.'],
  ['TRIDENT','Pick up the green arrows to fire three ways.'],
  ['NOVA','Grab the pink cross to blast through walls.'],
- ['WARP','Follow the green arrows through the last gap.']
+ ['WARP','Follow the green arrows through the last gap.'],
+ ['ALIEN NEST','Three hits destroy the nest. Power pills let you eat it.']
 ];
 let scene=0,sceneX,sceneZ;
 function startDemo(){
@@ -1444,11 +1563,11 @@ function startDemo(){
 }
 function showScene(index){
  warp=null;document.body.classList.remove("warping");
- scene=index%showcase.length;demoAge=0;start=scene===6?9:scene===10?44:scene*10;
+ scene=index%showcase.length;demoAge=0;start=scene===6?9:scene===10?44:scene===11?10:scene*10;
  play();ignite();ttl=0;
  $('#hud').hidden=true;$('#zones').hidden=$('#touch').hidden=true;
  const [name,tip]=showcase[scene],bar=$('#demoBar');
- bar.style.setProperty('--accent',colours[scene]||[lime,cyan,'#ff70ff',lime][scene-7]);
+ bar.style.setProperty('--accent',colours[scene]||[lime,cyan,'#ff70ff',lime,'#ff6851'][scene-7]);
  bar.innerHTML='<b>'+name+'</b><span>'+tip+'</span><em></em><i>FIRE OR TAP FOR MAIN MENU</i>';
  // Stage a short encounter in a clear section of the actual sector.
  const x=sceneX=hero.x,z=sceneZ=scene===6?stage[5]-5:scene===10?stage[5]-6:3;
@@ -1486,6 +1605,7 @@ function showScene(index){
   for(const [dx,dz] of [[-3,0],[3,0],[0,3]]){const o=put(dx,dz,2);o.wait=9}
   if(scene===9)for(let j=x-1;j<=x+1;j++)walls[z+1][j].b=true
  }
+ if(scene===11)installGenerator(0,x,z+2);
  if(scene===10)for(let j=x-4;j<=x+4;j++)walls[stage[5]-1][j].b=j!==x
 }
 function stopDemo(){
@@ -1521,6 +1641,7 @@ function driveDemo(dt){
   if(a>2){walls[z+1][x].b=false;keys.w=hero.Z<z+5}
  }
  if(scene===8||scene===9){keys.w=a>.72&&hero.Z===z;keys[' ']=a>1.1&&a<3}
+ if(scene===11)keys[' ']=a>2.55&&generators.length>0;
  if(scene===10)keys.w=a>1.65
 }
 
@@ -1759,6 +1880,7 @@ cool=.12;reload[weapon]=interval[weapon];fireSound();
  }
 }
 shots=shots.filter(b=>flyShot(b,dt));
+updateGenerators(dt,p);
 advanceHazards(dt,p);if(crash)return;const fragments=[];
 mobs=mobs.filter(o=>{
 if(o===boss||crash||o.z<cam-4||o.z>cam+13)return true;
@@ -2094,6 +2216,7 @@ if(o.heart){drawHeart()}else if(o.gun!=null){drawSupply(o.gun)}else if(o.bolt){
  path([[.04,-.26],[-.18,.04],[-.04,.04],[-.09,.25],[.18,-.04],[.04,-.04],[.12,-.26]],'white')
 }else if(o.pill){glow(0,0,.58,'#ffbb00dc');c.rotate(.6);c.lineCap='round';c.lineWidth=.24;c.strokeStyle='#ffad00';c.beginPath();c.moveTo(0,-.12);c.lineTo(0,.12);c.stroke();c.strokeStyle='#fff9b2';c.beginPath();c.moveTo(0,-.12);c.lineTo(0,-.045);c.stroke()}
 else{glow(0,0,.19,'#00deff');circle(0,0,.047,'#cfffff')}});
+if(!menu&&!aftermath)for(const g of generators)if(g.z>cam-3&&g.z<cam+14)sprite(g.x,g.z,()=>drawGenerator(g));
 for(let o of mobs)if((!racing||o.z<stage[5])&&o.z>cam-3&&o.z<cam+12)sprite(...pos(o),()=>{
 drawEnemy(o)});
 for(let b of hazards)sprite(...pos(b),()=>{
