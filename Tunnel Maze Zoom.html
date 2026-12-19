@@ -193,6 +193,13 @@ header button:focus-visible,main button:focus-visible,#overlay:not(.tagging) but
 @media(max-height:480px){#demoBar{top:0;padding:3px 0}#demoBar i{padding:4px 12px}#demoBar em{margin-top:4px}}
 @media(max-height:360px){.compact article button{display:flex;width:100%;height:30px;margin-top:5px}.compact #home{float:none}}
 
+header #best{position:absolute;left:50%;top:0;transform:translateX(-50%);margin:0;text-align:center;font:900 italic clamp(28px,min(5vw,5.6vh),64px)/1 Arial;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:var(--lime);text-shadow:0 2px 4px black,0 0 18px #bcff3966,0 0 6px #020510}
+header #best small{display:block;color:white;font:800 clamp(11px,1.6vh,17px)/1.35 Arial;letter-spacing:.25em;text-shadow:0 0 5px black,0 2px 4px #020510}
+@media(max-height:620px) and (orientation:landscape){header #best{font-size:23px;display:flex;align-items:center;gap:7px}header #best small{font-size:10px;letter-spacing:.08em}}
+#rack button{position:relative}
+#rack button[data-time]::after{position:absolute;right:0;top:0;content:attr(data-time);background:var(--tone);color:#040a1b;text-shadow:none;font:900 10px/1.3 Consolas,monospace;padding:0 2px;border-radius:3px}
+#rack button.charged svg{filter:drop-shadow(0 0 4px var(--tone))}
+
 </style>
 <canvas></canvas><div id="veil"></div>
 <header><div id="best"></div><button id="sound" title="Sound effects" aria-label="Sound effects"></button></header>
@@ -251,7 +258,7 @@ function noise(f,d=.1,v=.05){if(!sound||!ac||demo)return;let a=ac.createOscillat
 function audio(){if(demo)return;try{ac??=new AudioContext();ac.resume()}catch{}}
 function volume(){$('#sound').innerHTML='<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M3 9H7L12 5V19L7 15H3Z '+(sound?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9L22 15M16 15L22 9')+'"/></svg>'}
 volume();$('#sound').onclick=()=>{audio();sound=!sound;quiet();volume();noise(500)};
-function best(save=false){let b=0;try{let id='riftline-v1-'+mode+(diff===1?'':'-'+diff);b=+localStorage.getItem(id)||0;if(save&&!demo&&points>b)localStorage.setItem(id,b=points)}catch{}$('#best').innerHTML='<small>BEST </small>'+String(b).padStart(6,'0')}
+function best(save=false){let b=0;try{let id='riftline-v1-'+mode+(diff===1?'':'-'+diff);b=+localStorage.getItem(id)||0;if(save&&!demo&&points>b)localStorage.setItem(id,b=points)}catch{}$('#best').innerHTML='<small>BEST SCORE</small>'+String(b).padStart(6,'0')}
 function actor(x,z){return {x,z,X:x,Z:z,p:1,dir:'w'}}
 const dirs={a:[-1,0],d:[1,0],w:[0,1],s:[0,-1]};
 function open(x,z,d){let a=walls[z],i=mod(x,N);if(!a)return false;return d=='a'?!a[mod(i-1,N)].r:d=='d'?!a[i].r:d=='w'?!a[i].b:z>0&&!walls[z-1][i].b}
@@ -374,7 +381,7 @@ const padNames=['LASER','RICOCHET','8-WAY NOVA'];
 const padArt=['M16 29V4M11 11L16 4L21 11M10 26V17M22 26V17','M3 26L12 5L20 25L29 6M20 8L29 6L31 15','M16 2V30M2 16H30M6 6L26 26M6 26L26 6'];
 let pads=[];
 function placePads(earned){
- upgrades.fill(false);pads=[];$('#pads').replaceChildren();
+ upgrades.fill(false);chargeTime.fill(0);pads=[];$('#pads').replaceChildren();
  if(!launch||!earned||devourer())return;
  for(const [id,face] of [1,0,3].entries()){
   const mid=face*stage[1]+(stage[1]-1)/2;
@@ -704,18 +711,23 @@ addRings(0,stage[5]+28);
 if(!menu){mobs=mobs.filter(o=>o.z<stage[5]);items=items.filter(o=>o.z<stage[5])}if(menu){mobs.push(actor(hero.x-2,0),actor(hero.x+3,1));items.push({x:hero.x+2,z:0,pill:true})}
 // Use a separate seed so adding ammo does not change any existing maze.
 const supply=randomStream(seed^0x430face);
-function addBolts(first,end){
+function addSupplies(first,end){
 for(let z=first+mod(3-first,5);z<end;z+=5){
  let x=Math.floor(supply()*N);
+ // The first fork has two open entries. Put a weapon on one of them.
+ if(z===3&&!devourer())x=hero.x+(x%2?1:-1);
  for(let j=0;j<3;j++){
   x=mod(x+(j?Math.floor(N/3):0),N);
   if(items.some(o=>o.x===x&&o.z===z&&o.pill))x=mod(x+1,N);
   items=items.filter(o=>o.z!==z||o.x!==x);
-  items.push({x,z,bolt:true})
+  // Keep a lightning bolt in every group. Rotate the weapon pair with depth.
+  const group=(z-3)/5,slot=group===0?mod(j+1,3):mod(j+group+level,3);
+  const gun=mod(level+2*group+slot-1,3);
+  items.push(devourer()||slot===0?{x,z,bolt:true}:{x,z,gun})
  }
 }
 }
-addBolts(0,stage[5]);populate();resetExtras();placePads(earned);
+addSupplies(0,stage[5]);populate();resetExtras();placePads(earned);
 
 
 
@@ -818,7 +830,7 @@ function complete(){quiet();saveGhost();clearTouches();clears++;warning=Infinity
 const capacity=[Infinity,6,4],interval=[.16,.29,.62],tones=[cyan,lime,'#fa78ff'];
 let ammo=capacity.slice(),reload=[0,0,0],regen=0;
 const icons=['M16 27V4M9 11L16 4L23 11','M16 27V4M11 9L16 4L21 9M16 18H2L7 13M2 18L7 23M16 18H30L25 13M30 18L25 23','M16 2V30M11 7L16 2L21 7M11 25L16 30L21 25M2 16H30M7 11L2 16L7 21M25 11L30 16L25 21'];
-const info=['Unlimited piercing shots','Six bursts. Recovers one every 1.5 seconds','Four wall-piercing bursts. Collect gold pills or violet bolts to reload'];
+const info=['Unlimited piercing shots','Six bursts. Recovers one every 1.5 seconds','Four wall-piercing bursts. Collect Nova icons, gold pills or lightning while equipped'];
 const slots=guns.map((name,i)=>{
  let b=document.createElement('button');b.style.setProperty('--tone',tones[i]);b.title=(i+1)+' • '+name+' — '+info[i];
  b.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg><span>'+name.toUpperCase()+'</span><b></b><i><u></u></i>';
@@ -827,13 +839,40 @@ const slots=guns.map((name,i)=>{
 function selectWeapon(i){
  if(devourer())return;
  if(crash||warp||paused||menu)return;
- if(!ammo[i]){announce(i===2?'NOVA • FIND A BOLT':'TRIDENT CHARGING',1);noise(150);return}
- weapon=i;noise(650);announce(guns[i],.55)
+ if(!ammo[i]){announce(i===2?'NOVA • FIND A NOVA ICON':'TRIDENT CHARGING',1);noise(150);return}
+ weapon=i;noise(650);announce(weaponName(i),.55)
 }
 function swap(){
  if(devourer())return;
  for(let n=1;n<=3;n++){let i=(weapon+n)%3;if(ammo[i]){selectWeapon(i);return}}
 }
+const chargeTime=[0,0,0],pickupArt=[padArt[0],icons[1],icons[2]].map(d=>new Path2D(d));
+function boosted(i){return upgrades[i]||chargeTime[i]>0}
+function weaponName(i){return boosted(i)?evolved[i]:guns[i].toUpperCase()}
+function supplyPickup(o,p){
+ const direct=o.gun!=null,i=direct?o.gun:weapon;
+ const added=devourer()||i===0?0:Math.min(2,capacity[i]-ammo[i]);
+ const extra=(2-added)*50;
+ bolts++;boltPoints+=extra;
+ const earned=award(extra);
+ if(!devourer()){
+  ammo[i]+=added;
+  if(direct)weapon=i;
+  if(!upgrades[i]&&(!direct||i===0))chargeTime[i]=6;
+  reload[i]=0;
+  announce(weaponName(i)+(added?' +'+added:'')+(chargeTime[i]===6?'  •  6s':'')+(earned?'  +'+earned+' PTS':''),.94)
+ }else announce('BOLT +'+earned+' PTS',.85);
+ noise(direct?[1350,880,560][i]:1100,.18);
+ burst(p,direct?tones[i]:tones[2])
+}
+function drawSupply(i){
+ const ink=tones[i],r=.38+.025*Math.sin(5*t);
+ glow(0,0,.71,ink+'a0');
+ circle(0,0,r,'#050e25');c.lineWidth=.045;c.strokeStyle=ink;c.stroke();
+ c.save();c.scale(.019,.019);c.translate(-16,-16);
+ c.strokeStyle=ink;c.lineWidth=3.5;c.lineJoin=c.lineCap='round';c.stroke(pickupArt[i]);c.restore()
+}
+
 function refillNova(amount){
  if(devourer())return 0;
  const added=Math.min(amount,capacity[2]-ammo[2]);ammo[2]+=added;
@@ -842,14 +881,19 @@ function refillNova(amount){
 function drawRack(){
  for(let i=0;i<3;i++){
   const b=slots[i],num=i?ammo[i]+'/'+capacity[i]:'∞';
-  b.querySelector('span').textContent=upgrades[i]?evolved[i]:guns[i].toUpperCase();b.setAttribute('aria-pressed',String(i===weapon));b.disabled=!ammo[i];b.classList.toggle('empty',b.disabled);
+  const active=boosted(i),art=active?padArt[i]:icons[i],icon=b.querySelector('path');
+  if(icon.getAttribute('d')!==art)icon.setAttribute('d',art);
+  b.classList.toggle('charged',active);
+  const timer=chargeTime[i]>0?Math.ceil(chargeTime[i])+'s':'';
+  if(timer!== (b.dataset.time||'')){if(timer)b.dataset.time=timer;else delete b.dataset.time}
+  b.querySelector('span').textContent=weaponName(i);b.setAttribute('aria-pressed',String(i===weapon));b.disabled=!ammo[i];b.classList.toggle('empty',b.disabled);
   const badge=b.querySelector('b');if(badge.textContent!==num)badge.textContent=num;
   const fill=ammo[i]?1-reload[i]/interval[i]:i===1?regen/1.5:0;
   b.querySelector('u').style.transform='scaleX('+Math.max(0,Math.min(1,fill))+')'
  }
 }
 function chargeWeapons(dt){
- for(let i=0;i<3;i++)reload[i]=Math.max(0,reload[i]-dt);
+ for(let i=0;i<3;i++){reload[i]=Math.max(0,reload[i]-dt);chargeTime[i]=Math.max(0,chargeTime[i]-dt)}
  if(ammo[1]<capacity[1]){
   regen+=dt;if(regen>=1.5-1e-8){ammo[1]++;regen=0}
  }
@@ -979,7 +1023,7 @@ function paintTag(){
 function turnLetter(step){tagEntry.values[tagEntry.index]+=step;paintTag()}
 function undoLetter(){if(tagEntry.index){tagEntry.index--;paintTag()}else tagEntry.results()}
 function fireSound(){
- noise((upgrades[weapon]?[1050,550,125]:[530,340,210])[weapon],.16,.1)
+ noise((boosted(weapon)?[1050,550,125]:[530,340,210])[weapon],.16,.1)
 }
 function letterStorm(final){
  const box=$('#initials .current').getBoundingClientRect();
@@ -1278,8 +1322,8 @@ const showcase=[
  ['TRAPPER','Leaves live mines along its route.'],
  ['GUARDIAN','Dodge the volleys. Break the crown to unlock the warp.'],
  ['POWER PILL','Grab gold, then eat the lime patrol.'],
- ['TRIDENT','Three shots cover the front and both sides.'],
- ['NOVA','Fire through walls in four directions.'],
+ ['TRIDENT','Pick up the green arrows to fire three ways.'],
+ ['NOVA','Grab the pink cross to blast through walls.'],
  ['WARP','Follow the green arrows through the last gap.']
 ];
 let scene=0,sceneX,sceneZ;
@@ -1327,7 +1371,7 @@ function showScene(index){
   for(const o of mobs)o.wait=9
  }
  if(scene===8||scene===9){
-  weapon=scene-7;
+  items.push({x,z:z+1,gun:scene-7});
   for(const [dx,dz] of [[-3,0],[3,0],[0,3]]){const o=put(dx,dz,2);o.wait=9}
   if(scene===9)for(let j=x-1;j<=x+1;j++)walls[z+1][j].b=true
  }
@@ -1365,7 +1409,7 @@ function driveDemo(dt){
   if(a>1&&hero.Z===z)keys.w=true;
   if(a>2){walls[z+1][x].b=false;keys.w=hero.Z<z+5}
  }
- if(scene===8||scene===9)keys[' ']=a>1&&a<3;
+ if(scene===8||scene===9){keys.w=a>.72&&hero.Z===z;keys[' ']=a>1.1&&a<3}
  if(scene===10)keys.w=a>1.65
 }
 
@@ -1585,19 +1629,15 @@ if(boss?.active)warning=Infinity;else rimTimer(p[1]);
 // Keep the ship in frame even when retreating. A slow drift preserves the tunnel zoom.
 const driftSpeed=.17*rimSpeed;
 cam=Math.min(p[1]+.055/k,cam+dt*(driftSpeed+Math.max(0,p[1]-cam-.48)*4));
-items=items.filter(o=>{if(o.z<rimDepth||!near(p,[o.x,o.z]))return true;if(o.bolt){
- const n=refillNova(2),extra=(2-n)*50;
- bolts++;boltPoints+=extra;const earned=award(extra);
- announce(n===0?'BOLT +'+earned+' PTS':n===1?'NOVA +1  •  +'+earned+' PTS':'NOVA +2',.85);noise(1100,.18);burst(p,tones[2]);return false
-}if(o.pill)pills++;else sparks++;award(o.pill?50:10);if(o.pill){activatePill()}else noise(780,.06);burst(p,o.pill?'#ffda45':cyan);return false});
+items=items.filter(o=>{if(o.z<rimDepth||!near(p,[o.x,o.z]))return true;if(o.bolt||o.gun!=null){supplyPickup(o,p);return false}if(o.pill)pills++;else sparks++;award(o.pill?50:10);if(o.pill){activatePill()}else noise(780,.06);burst(p,o.pill?'#ffda45':cyan);return false});
 if(!devourer()&&fireKeys.some(key=>keys[key])&&cool<=0&&reload[weapon]<=0&&ammo[weapon]>0){
-if(weapon===2&&upgrades[2])for(let dx of [-1,1])for(let dz of [-1,1])shots.push({...actor(hero.x,hero.z),dx,dz,type:2,life:.54});
-for(let d of [['w'],['a','w','d'],['a','w','d','s']][weapon]){let o=actor(hero.p>.5?hero.X:hero.x,hero.p>.5?hero.Z:hero.z);o.type=weapon;o.bounces=weapon===1&&upgrades[1]?3:0;o.laser=weapon===0&&upgrades[0];o.dir=d;o.life=weapon==2?.54:1.1;shots.push(o)}
+if(weapon===2&&boosted(2))for(let dx of [-1,1])for(let dz of [-1,1])shots.push({...actor(hero.x,hero.z),dx,dz,type:2,life:.54});
+for(let d of [['w'],['a','w','d'],['a','w','d','s']][weapon]){let o=actor(hero.p>.5?hero.X:hero.x,hero.p>.5?hero.Z:hero.z);o.type=weapon;o.bounces=weapon===1&&boosted(1)?3:0;o.laser=weapon===0&&boosted(0);o.dir=d;o.life=weapon==2?.54:1.1;shots.push(o)}
 cool=.12;reload[weapon]=interval[weapon];fireSound();
  if(weapon&&--ammo[weapon]===0){
-  const spent=guns[weapon];
+  const spent=weaponName(weapon);
   do{weapon--}while(weapon>0&&!ammo[weapon]);
-  announce(spent.toUpperCase()+' EMPTY • '+guns[weapon].toUpperCase(),1)
+  announce(spent+' EMPTY • '+weaponName(weapon).toUpperCase(),1)
  }
 }
 shots=shots.filter(b=>flyShot(b,dt));
@@ -1688,7 +1728,7 @@ function drawWarp(w){
  const data=[['TIME',w.seconds+'s'],['TARGET',w.par+'s'],[w.record?'NEW BEST':mode===1?'BEST / '+w.par+' RINGS':'BEST',w.personal+'s']];
  data.forEach(([tag,val],j)=>{c.globalAlpha=opacity*smooth((p-.1)/.055);print(tag,(j-1)*143,-77,14,muted);print(val,(j-1)*143,-51,23,j==2?gold:white)});
  rule(-30);
- let rows=[['Time bonus',w.speedBonus,cyan],['Clear + stars',w.bonus-w.speedBonus,gold],[devourer()?'Enemies eaten   '+w.eaten:'Enemies    '+(w.kills-w.eaten)+' shot / '+w.eaten+' eaten',(w.kills-w.eaten)*100+w.eaten*250,white],[w.sparks+' sparks / '+w.pills+' pills / '+w.bolts+' bolts',w.sparks*10+w.pills*50+w.boltPoints,white],['Side multiplier bonus',w.sideBonus,lime],['Combos + special bonuses',w.extraScore,gold]];
+ let rows=[['Time bonus',w.speedBonus,cyan],['Clear + stars',w.bonus-w.speedBonus,gold],[devourer()?'Enemies eaten   '+w.eaten:'Enemies    '+(w.kills-w.eaten)+' shot / '+w.eaten+' eaten',(w.kills-w.eaten)*100+w.eaten*250,white],[w.sparks+' sparks / '+w.pills+' pills / '+w.bolts+(devourer()?' bolts':' supplies'),w.sparks*10+w.pills*50+w.boltPoints,white],['Side multiplier bonus',w.sideBonus,lime],['Combos + special bonuses',w.extraScore,gold]];
  rows.forEach(([label,value,col],j)=>{
   let start=.13+j*.026,y=-17+21*j,a=smooth((p-start)/.045);
   c.globalAlpha=opacity*a;print(label,-210-(1-a)*24,y,16,col,'bold ','left');print('+'+count(value,start),210,y,19,col,'bold ','right')
@@ -1929,7 +1969,7 @@ for(let o of items)if((!racing||o.z<stage[5])&&o.z>cam-3&&o.z<cam+14)sprite(o.x,
 if(o.arena){
  c.strokeStyle='#ffe868';c.lineWidth=.035;c.beginPath();c.arc(0,0,.39+.05*Math.sin(t*7),0,pi*2);c.stroke()
 }
-if(o.bolt){
+if(o.gun!=null){drawSupply(o.gun)}else if(o.bolt){
  glow(0,0,.62,'#f331ffcc');
  path([[0,-.34],[.29,-.17],[.29,.17],[0,.34],[-.29,.17],[-.29,-.17]],'#731a99','#fa88ff',.035);
  path([[.04,-.26],[-.18,.04],[-.04,.04],[-.09,.25],[.18,-.04],[.04,-.04],[.12,-.26]],'white')
