@@ -180,6 +180,8 @@ main label{margin:1.6vh 0 6px}main .go{margin-top:2vh}
 
 header button:focus-visible,main button:focus-visible,#overlay:not(.tagging) button:focus-visible,button.navFocus{outline:3px solid #65edff;outline-offset:2px;box-shadow:0 0 16px #43dfff83}
 #overlay.compact article{max-height:none;overflow:visible;width:min(94vw,430px);padding:clamp(10px,3vh,24px);background:#050e21ed;border-top:3px solid var(--lime)}
+#overlay:not(.compact) #pauseFullscreen{display:none}
+.compact #pauseFullscreen{align-items:center;color:#78ebff}
 .compact h1{font-size:clamp(20px,5vh,34px);margin:0 0 1vh}
 #keyGuide{margin-bottom:1.5vh}
 #keyGuide div{display:flex;align-items:center;justify-content:space-between;padding:clamp(3px,1.25vh,11px) 0;border-bottom:1px solid #354463;font:700 clamp(11px,min(3.5vw,3.6vh),15px) Consolas,monospace}
@@ -248,7 +250,7 @@ body.hideCursor,body.hideCursor *{cursor:none!important}
 <section hidden id="bossHud"><span></span><i></i></section>
 <section hidden id="demoBar"></section>
 
-<div id="overlay" hidden><article><h1 id="title"></h1><div id="body"></div><button class="go" id="ok"></button><button id="home">MAIN MENU</button></article></div>
+<div id="overlay" hidden><article><h1 id="title"></h1><div id="body"></div><button class="go" id="ok"></button><button id="pauseFullscreen" title="Toggle fullscreen (Alt + Enter)">FULLSCREEN</button><button id="home">MAIN MENU</button></article></div>
 <script>
 /* The MIT License (MIT)
 
@@ -877,11 +879,13 @@ function inputMode(touch){
  syncTouchUI()
 }
 window.addEventListener('pointerdown',e=>inputMode(e.pointerType==='touch'),true);
-const fullscreenButton=$('#fullscreen'),root=document.documentElement;
+const fullscreenButton=$('#fullscreen'),pauseFullscreen=$('#pauseFullscreen'),root=document.documentElement;
 function syncFullscreen(){
  const active=!!(document.fullscreenElement||document.webkitFullscreenElement);
- fullscreenButton.textContent=active?'EXIT FULLSCREEN':'FULLSCREEN';
- fullscreenButton.setAttribute('aria-pressed',String(active))
+ for(const button of [fullscreenButton,pauseFullscreen]){
+  button.textContent=active?'EXIT FULLSCREEN':'FULLSCREEN';
+  button.setAttribute('aria-pressed',String(active))
+ }
 }
 async function toggleFullscreen(){
  try{
@@ -889,11 +893,12 @@ async function toggleFullscreen(){
   else await (root.requestFullscreen||root.webkitRequestFullscreen).call(root);
   syncFullscreen()
  }catch{
-  fullscreenButton.textContent='UNAVAILABLE';
+  (paused&&!menu?pauseFullscreen:fullscreenButton).textContent='UNAVAILABLE';
   setTimeout(syncFullscreen,1800)
  }
 }
-fullscreenButton.hidden=!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+pauseFullscreen.onclick=toggleFullscreen;
+pauseFullscreen.hidden=fullscreenButton.hidden=!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 fullscreenButton.onclick=()=>{fullscreenButton.blur();toggleFullscreen()};
 for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,syncFullscreen);
 syncFullscreen();
