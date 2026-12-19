@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+    <title>Tunnel Maze Zoom</title>
+    <style>
+      /* styles */
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="veil"></div>
+    <header>
+      <div id="best"></div>
+      <button id="sound" title="Sound effects" aria-label="Sound effects"></button>
+    </header>
+    <main>
+      <svg id="logo" viewBox="0 0 973 92" aria-label="Tunnel Maze Zoom">
+        <g transform="translate(17 7) skewX(-12)" fill-rule="evenodd">
+          <path transform="translate(0)" fill="currentColor" d="M0 0H58V18H39V75H19V18H0Z" />
+          <path
+            transform="translate(64)"
+            fill="currentColor"
+            d="M0 0H20V57H38V0H58V63L46 75H12L0 63Z"
+          />
+          <path
+            transform="translate(128)"
+            fill="currentColor"
+            d="M0 75V0H20L41 38V0H60V75H40L19 37V75Z"
+          />
+          <path
+            transform="translate(194)"
+            fill="currentColor"
+            d="M0 75V0H20L41 38V0H60V75H40L19 37V75Z"
+          />
+          <path
+            transform="translate(260)"
+            fill="currentColor"
+            d="M0 0H54V17H20V29H49V45H20V58H54V75H0Z"
+          />
+          <path transform="translate(320)" fill="currentColor" d="M0 0H20V57H52V75H0Z" />
+          <path
+            transform="translate(396)"
+            fill="currentColor"
+            d="M0 75V0H22L35 29L48 0H70V75H51V33L39 58H31L19 33V75Z"
+          />
+          <path
+            transform="translate(472)"
+            fill="currentColor"
+            d="M0 75L17 0H48L65 75H44L42 62H23L20 75ZM26 46H39L32 15Z"
+          />
+          <path
+            transform="translate(543)"
+            fill="currentColor"
+            d="M0 0H58V16L25 58H58V75H0V59L33 17H0Z"
+          />
+          <path
+            transform="translate(607)"
+            fill="currentColor"
+            d="M0 0H54V17H20V29H49V45H20V58H54V75H0Z"
+          />
+          <path
+            transform="translate(685)"
+            fill="#c1ff39"
+            d="M0 0H58V16L25 58H58V75H0V59L33 17H0Z"
+          />
+          <path
+            transform="translate(749)"
+            fill="#c1ff39"
+            d="M0 12L12 0H48L60 12V63L48 75H12L0 63ZM20 18V57H40V18Z"
+          />
+          <path
+            transform="translate(815)"
+            fill="#c1ff39"
+            d="M0 12L12 0H48L60 12V63L48 75H12L0 63ZM20 18V57H40V18Z"
+          />
+          <path
+            transform="translate(881)"
+            fill="#c1ff39"
+            d="M0 75V0H22L35 29L48 0H70V75H51V33L39 58H31L19 33V75Z"
+          />
+        </g>
+      </svg>
+      <div id="intro">If it moves... avoid or destroy. WARP!</div>
+      <label>Game mode</label>
+      <div class="row" id="modes">
+        <button data-mode="0">ARCADE</button><button data-mode="4">DEVOURER</button
+        ><button data-mode="1">ENDLESS</button>
+      </div>
+      <div id="desc"></div>
+      <label>Difficulty</label>
+      <div id="difficulty" class="row">
+        <button>CHILL</button><button>CLASSIC</button><button>INSANE</button>
+      </div>
+      <label id="starting">Starting sector</label>
+      <div id="sector">
+        <button id="prev" aria-label="Previous sector">‹</button>
+        <div id="zone"></div>
+        <button id="next" aria-label="Next sector">›</button>
+      </div>
+      <div id="extras">
+        <button id="fullscreen" title="Toggle fullscreen (Alt + Enter)">FULLSCREEN</button
+        ><button id="warpStyle"></button><button id="boardBtn">HIGH SCORES</button>
+      </div>
+      <button class="go" id="play">START RUN <span>➜</span></button>
+    </main>
+    <footer>
+      <div><kbd>WASD / ↑ ← ↓ →</kbd> Move</div>
+      <div><kbd>Space / ZXCVBNM</kbd> Fire</div>
+      <div><kbd>Q / FGH / ERTY</kbd> Weapon</div>
+      <div><kbd>P</kbd> Pause</div>
+    </footer>
+    <div id="credit">Game Design 2026 - Alan Richardson - eviltester.com</div>
+    <div id="zones" hidden aria-hidden="true">
+      <span data-zone="a"
+        ><b><i>←</i>LEFT</b></span
+      ><span data-zone="w" class="vertical"
+        ><b><i>↑</i>IN</b></span
+      ><span data-zone="s" class="vertical"
+        ><b>OUT<i>↓</i></b></span
+      ><span data-zone="d"
+        ><b><i>→</i>RIGHT</b></span
+      >
+    </div>
+    <section id="hud" hidden>
+      <div id="life"></div>
+      <div id="depth"></div>
+      <div id="score"></div>
+      <div id="gun">
+        <span id="appetite"></span>
+        <nav id="rack" aria-label="Weapons"></nav>
+        <small id="gapTime"></small>
+      </div>
+      <button id="pause" aria-label="Pause">Ⅱ</button>
+    </section>
+    <div id="touch" hidden>
+      <div>
+        <button data-k="a">←</button> <button data-k="w">↑</button> <button data-k="s">↓</button>
+        <button data-k="d">→</button>
+      </div>
+      <div><button id="swap">Q</button> <button data-k=" ">FIRE</button></div>
+    </div>
+    <nav id="pads" aria-label="Rotate to a launch boost" hidden></nav>
+    <section id="launch" hidden>
+      <small id="entryName"></small>
+      <div id="entryFace"></div>
+      <div id="slots">
+        <button id="port" aria-label="Previous starting gap">‹</button>
+        <div id="count"><b>5</b></div>
+        <button id="starboard" aria-label="Next starting gap">›</button>
+      </div>
+      <small id="padHint">← ROTATE MAZE →</small><button id="ignite">FIRE TO START</button>
+    </section>
+    <section hidden id="bossHud"><span></span><i></i></section>
+    <section hidden id="demoBar"></section>
+
+    <div id="overlay" hidden>
+      <article>
+        <h1 id="title"></h1>
+        <div id="body"></div>
+        <button class="go" id="ok"></button
+        ><button id="pauseFullscreen" title="Toggle fullscreen (Alt + Enter)">FULLSCREEN</button
+        ><button id="home">MAIN MENU</button>
+      </article>
+    </div>
+
+    <script>
+      /* bundle */
+    </script>
+  </body>
+</html>

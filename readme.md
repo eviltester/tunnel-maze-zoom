@@ -31,13 +31,39 @@ Built using **GPT-6.3 Astra - medium**.
 | Gamepad, Pointer Events and Fullscreen APIs | Support controllers, touch, mouse input and fullscreen play. |
 | Web Storage | Saves high scores, initials, best times and the warp preference locally in the browser. |
 
-## Development and publishing
+## Development
 
-The editable game lives on the `main` branch. To try a change, edit the HTML file and reload it in the browser.
+Use Node.js 24 and npm. From the repository root, run the following commands.
 
-[Node.js](https://nodejs.org/) was used to assemble the single-file game and run browser checks through the Chrome DevTools Protocol. [Terser](https://terser.org/) minifies the JavaScript for the published version while preserving the library licence notice.
+~~~sh
+npm ci
+npx playwright install chromium --only-shell
+npm run check
+~~~
 
-Git and the [GitHub CLI](https://cli.github.com/) manage the repository. GitHub Pages serves the minified `index.html` from the [gh-pages branch](https://github.com/eviltester/tunnel-maze-zoom/tree/gh-pages).
+On Linux, use `npx playwright install --with-deps chromium --only-shell` if Chromium needs system libraries.
+
+Edit [src/](src/), run `npm run build` and reload the offline game. Commit the generated **Tunnel Maze Zoom.html** alongside source changes so people can still download and play it directly. [esbuild](https://esbuild.github.io/) bundles the JavaScript, styles and licence notices. It also creates a minified `dist/index.html` for the separate [GitHub Pages branch](https://github.com/eviltester/tunnel-maze-zoom/tree/gh-pages).
+
+### Where to make changes
+
+| Area | Responsibility |
+| --- | --- |
+| [app.js](src/app.js) and [state.js](src/state.js) | Create the game state, connect browser controls and configure the Kontra loop. |
+| [core](src/core/) | Maze generation, campaign progression, movement, scoring, weapons and score validation. These modules run directly in Node. |
+| [simulation](src/simulation/) | Advance the world each tick, resolve encounters and manage run transitions. |
+| [graphics](src/graphics/) | Project the tunnel onto the canvas and draw actors, particles and warp effects. |
+| [presentation](src/presentation/) | Menus, launch choices, HUD, attract scenes and results. |
+| [platform](src/platform/) | Input devices, sound, display recovery and local storage. |
+| [index.html](src/index.html) and [styles.css](src/styles.css) | Page structure and responsive layout. |
+
+### Tests
+
+- `npm test` runs [Vitest unit tests](tests/unit/) without a browser. The maze suite checks that a route exists from spawn through an open exit in every fixed Arcade sector.
+- `npm run build && npm run test:e2e` runs [Playwright tests](tests/e2e/) in Chromium. Both packaged games run from local files. A separate test entry point advances game frames on demand for scenarios such as a display interruption, the Alien Nest and the end of a lap. This entry point stays out of the shipped game.
+- `npm run check` runs ESLint, Prettier checks, the build and both suites. Use `npm run format` to apply formatting.
+
+[GitHub Actions](.github/workflows/test.yml) runs these checks on pushes and pull requests, excluding pushes to the published Pages branch. It also rebuilds the offline file and checks for differences. For browser failures, download the trace artifact and open a trace with `npx playwright show-trace path/to/trace.zip`.
 
 ## Credits
 
