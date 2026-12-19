@@ -281,8 +281,51 @@ const $=s=>document.querySelector(s), {canvas,context:c}=kontra.init(), pi=Math.
 let W,H,S,menu=true,paused=false,mode=0,start=0,level=0,N,k,cam,t=0,spin=0,stage,hero,mobs,items,walls,shots,fx,keys={},queue='',buffer=0,hp,points,weapon,power,shield,cool,elapsed,notice='',ttl=0,sound=true,ac,flash=0,cycle=0;
 
 const guns=['Pulse','Trident','Nova'],lime='#c1ff39',cyan='#54efff';
-function resize(){W=innerWidth;H=innerHeight;S=Math.min(H,W);let d=Math.min(2,devicePixelRatio);canvas.width=W*d;canvas.height=H*d;canvas.style.width=W+'px';canvas.style.height=H+'px';c.setTransform(d,0,0,d,0,0)}
-onresize=resize;resize();
+// Recreate the backing store at sector and fullscreen boundaries. A CSS resize
+// alone cannot recover a lost canvas or a stale clip/transform.
+let displayLost=false,rebuilding=false,nextProbe=0,pixelScale=1,renderFault=false;
+const probe=document.createElement('canvas');
+probe.width=48;probe.height=32;
+const probeContext=probe.getContext('2d',{willReadFrequently:true});
+function resize(){
+ W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);S=Math.min(H,W);
+ pixelScale=Math.min(2,devicePixelRatio||1,Math.sqrt(4800000/(W*H)),8192/Math.max(W,H));
+ canvas.width=Math.round(W*pixelScale);canvas.height=Math.round(H*pixelScale);
+ canvas.style.width=W+'px';canvas.style.height=H+'px';
+ c.setTransform(pixelScale,0,0,pixelScale,0,0);nextProbe=0
+}
+function displayPause(){
+ rebuilding=true;
+ if(!menu&&!paused&&!demo&&!aftermath){
+  pause();
+  if(!warp)$('#title').textContent='DISPLAY PAUSED'
+ }
+}
+function sceneVisible(){
+ // Check a small sample of the maze, independent of the HTML controls.
+ probeContext.clearRect(0,0,48,32);
+ probeContext.drawImage(canvas,0,0,48,32);
+ const data=probeContext.getImageData(0,0,48,32).data;
+ for(let i=0;i<data.length;i+=4)
+  if(data[i+3]&&(data[i]>60||data[i+1]>60||data[i+2]>60))return true;
+ return false
+}
+function refreshDisplay(){
+ if(!innerWidth||!innerHeight){displayPause();return}
+ resize()
+}
+window.addEventListener('resize',refreshDisplay);
+for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,()=>{
+ if(!menu&&!paused&&!demo&&!aftermath&&!warp&&!launch)pause();
+ refreshDisplay()
+});
+canvas.addEventListener('contextlost',()=>{displayLost=true;displayPause()});
+canvas.addEventListener('contextrestored',()=>{displayLost=false;refreshDisplay()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)pause();else refreshDisplay()
+});
+resize();
+
 function noise(f,d=.1,v=.05){if(!sound||!ac||demo)return;let a=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;a.type='triangle';a.frequency.setValueAtTime(f,n);a.frequency.exponentialRampToValueAtTime(f*.14,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.0001,n+d);a.connect(g).connect(ac.destination);a.start();a.stop(n+d)}
 function audio(){if(demo)return;try{ac??=new AudioContext();ac.resume()}catch{}}
 function volume(){$('#sound').innerHTML='<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M3 9H7L12 5V19L7 15H3Z '+(sound?'M15 8Q19 12 15 16M18 5Q25 12 18 19':'M16 9L22 15M16 15L22 9')+'"/></svg>'}
@@ -891,7 +934,7 @@ function nextSector(){
 
 
  level++;if(fixedRun()&&level==100){level=0;cycle++;lapStars=lapCount=0}
- screen(false);setup(warp.pickupCount);noise(950,.5)
+ screen(false);setup(warp.pickupCount);refreshDisplay();noise(950,.5)
 }
 function complete(){quiet();clearTouches();clears++;warning=Infinity;
 
@@ -1001,7 +1044,7 @@ function press(x){if(resultFire(x))return;if(paused||warp||devourer()&&!launch&&
  }
  keys[x]=true;if(dirs[x]){queue=x;buffer=.21}}
 const key=e=>({arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'}[e.key.toLowerCase()]||e.key.toLowerCase());
-onkeydown=e=>{if(e.altKey&&e.key==='Enter'){e.preventDefault();if(!e.repeat&&!fullscreenButton.hidden)toggleFullscreen();return}if(e.ctrlKey||e.altKey||e.metaKey)return;if(!e.repeat)inputMode(false);let x=key(e);if(finale){e.preventDefault();if(!e.repeat&&(fireKeys.includes(x)||x==='enter'))advanceFinale(false);return}if(tagEntry){if(x!=='tab'){e.preventDefault();if(!e.repeat||x==='a'||x==='d')tagKey(x)}return}if(x==' '||dirs[x]||x==='enter'&&(menu||paused))e.preventDefault();if(e.repeat)return;if(navigate(x)){e.preventDefault();return}if(resultFire(x))return;if(paused&&warp){if(['escape','p','enter',' '].includes(x))paused=false;return}if(paused){if(x=='enter'||x=='escape'||x=='p'){e.preventDefault();if(x=='escape'&&!menu&&!$('#home').hidden&&$('#title').textContent!='PAUSED')back();else $('#ok').click()}return}
+onkeydown=e=>{if(e.altKey&&e.key==='Enter'){e.preventDefault();if(!e.repeat&&!fullscreenButton.hidden)toggleFullscreen();return}if(e.ctrlKey||e.altKey||e.metaKey)return;if(!e.repeat)inputMode(false);let x=key(e);if(finale){e.preventDefault();if(!e.repeat&&(fireKeys.includes(x)||x==='enter'))advanceFinale(false);return}if(tagEntry){if(x!=='tab'){e.preventDefault();if(!e.repeat||x==='a'||x==='d')tagKey(x)}return}if(x==' '||dirs[x]||x==='enter'&&(menu||paused))e.preventDefault();if(e.repeat)return;if(navigate(x)){e.preventDefault();return}if(resultFire(x))return;if(paused&&warp){if(['escape','p','enter',' '].includes(x))paused=false;return}if(paused){if(x=='enter'||x=='escape'||x=='p'){e.preventDefault();if(x=='escape'&&!menu&&!$('#home').hidden&&!$('#overlay').classList.contains('compact'))back();else $('#ok').click()}return}
 if(menu){if(x==='q')difficulty((diff+1)%3);return}
 if(['1','2','3'].includes(x))selectWeapon(+x-1);else if(x=='p'||x=='escape')pause();else if(x.length===1&&'qfgherty'.includes(x))swap();else press(x)};
 onkeyup=e=>keys[key(e)]=false;
@@ -1888,7 +1931,7 @@ function readPad(){
   inputMode(false);
   if(finale){if(k===' ')advanceFinale(false);return}
   if(tagEntry){tagKey(k);return}
-  if(demo){stopDemo();return}lastInput=performance.now();if(k=='back'&&paused&&!menu&&!warp){if($('#title').textContent==='PAUSED')$('#ok').click();else back();return}
+  if(demo){stopDemo();return}lastInput=performance.now();if(k=='back'&&paused&&!menu&&!warp){if($('#overlay').classList.contains('compact'))$('#ok').click();else back();return}
   if(navigate(k)||k==' '&&resultFire(k))return;
   if(paused){
    if(warp){if(k=='p')paused=false}
@@ -1905,6 +1948,7 @@ function readPad(){
  }
 }
 function update(dt){
+if(displayLost||rebuilding||c.isContextLost?.()||!canvas.width||!canvas.height||!innerWidth||!innerHeight){displayPause();return}
 readPad();
 if(demo)driveDemo(dt);
 else if(menu&&!paused&&performance.now()-lastInput>=45000){startDemo();return}
@@ -2242,6 +2286,28 @@ function drawExit(){
 }
 
 function render(){
+ if(displayLost||c.isContextLost?.()||!innerWidth||!innerHeight){
+  displayPause();return
+ }
+ try{
+  if(rebuilding||W!==innerWidth||H!==innerHeight||!canvas.width||!canvas.height)resize();
+  c.setTransform(pixelScale,0,0,pixelScale,0,0);
+  drawFrame();
+  const now=performance.now();
+  if(!menu&&!demo&&!warp&&!aftermath&&now>=nextProbe){
+   if(!sceneVisible())throw new Error('Blank maze frame');
+   nextProbe=now+750
+  }
+  rebuilding=renderFault=false
+ }catch(error){
+  if(!renderFault)console.error('Maze render failed in sector '+sectorID(),error);
+  renderFault=true;displayPause();
+  // Clear saved transforms and clips before retrying on the next frame.
+  if(!c.isContextLost?.())resize()
+ }
+}
+
+function drawFrame(){
  if(finale)tickFinale();
  updateCursor();
  updatePanels();$('#zones').classList.toggle('choosing',!!launch);
