@@ -925,7 +925,7 @@ function finishScore(body){
   restartAt=performance.now()+2000
  }
  if(demo||points<=0||rank>10)return results();
- tagEntry={index:0,values:[0,0,0],results};
+ tagEntry={index:0,values:[0,0,0],readyAt:0,results};
  $('#overlay').classList.add('tagging');
  modal('HIGH SCORE','<small>'+boardLabel()+' · #'+rank+'</small><div id="tagPoints">'+points.toLocaleString()+'</div><div id="dial"><div id="rotor">'+[...letters].map((l,i)=>'<button tabindex="-1" style="--i:'+i+'">'+l+'</button>').join('')+'</div><div id="initials" aria-live="polite"></div></div><div id="dialKeys"><button aria-label="Previous letter">‹</button><span>ROTATE  ← →<br>FIRE TO LOCK</span><button aria-label="Next letter">›</button></div>', 'LOCK LETTER',lockLetter);
  $('#home').hidden=true;
@@ -948,7 +948,13 @@ function turnLetter(step){tagEntry.values[tagEntry.index]+=step;paintTag()}
 function undoLetter(){if(tagEntry.index){tagEntry.index--;paintTag()}else tagEntry.results()}
 function lockLetter(){
  const entry=tagEntry;
- if(entry.index<2){entry.index++;paintTag();return}
+ const now=performance.now();
+ if(now<entry.readyAt)return;
+ if(entry.index<2){
+  entry.readyAt=now+300;
+  entry.values[entry.index+1]=entry.values[entry.index];
+  entry.index++;paintTag();return
+ }
  const tag=entry.values.map(v=>letters[mod(v,26)]).join(''),rows=scores(),record={tag,score:points,clears};
  rows.push(record);rows.sort((a,b)=>b.score-a.score);
  const rank=rows.indexOf(record)+1;
