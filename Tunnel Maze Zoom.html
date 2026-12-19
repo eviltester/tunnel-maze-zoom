@@ -758,11 +758,11 @@ function inputMode(touch){
  syncTouchUI()
 }
 window.addEventListener('pointerdown',e=>inputMode(e.pointerType==='touch'),true);
-function screen(home){idle=0;restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
+function screen(home){lastInput=performance.now();restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
 function play(){upgrades=[false,false,false];peak=0;ammo=capacity.slice();regen=0;runKills=clears=runStars=0;lapStars=lapCount=0;audio();screen(false);level=start;hp=diff===0?5:3;points=weapon=cycle=0;setup();noise(320,.35)}
 $('#play').onclick=play;
 function modal(title,body,ok,fn){document.activeElement.blur();quiet();clearTouches();paused=true;keys={};$('#overlay').hidden=false;$('#title').textContent=title;$('#body').innerHTML=body;$('#ok').textContent=ok;$('#ok').onclick=fn;$('#home').hidden=menu;$('#home').textContent=title==='PAUSED'?'QUIT GAME':'MAIN MENU';$('#overlay').classList.toggle('compact',title==='PAUSED');$('#overlay article').scrollTop=0;if(!usingTouch&&(title==='PAUSED'||title==='GAME OVER'))$('#ok').focus()}
-function back(){idle=0;screen(true);select(start);menuPrefs();best()}
+function back(){lastInput=performance.now();screen(true);select(start);menuPrefs();best()}
 $('#home').onclick=back;
 function pause(){
  if(menu||paused||demo)return;
@@ -920,7 +920,7 @@ canvas.addEventListener('pointermove',e=>{
 canvas.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('resize',clearTouches);
 
-let diff=1,upgrades=[false,false,false],idle=0,demo=false,demoAge=0,previousMenu;
+let diff=1,upgrades=[false,false,false],lastInput=performance.now(),demo=false,demoAge=0,previousMenu;
 let chain=0,peak=0,lastKill=-9,extraScore=0,slow=0,closeArmed=false,lastEscape=-10,beat=0;
 let trail=[],labels=[],rings=[],boss=null,fields=[],portals=[],enemyRounds=[],ghost=[],track=[],ghostOn=true,gravity=0;
 const evolved=['LASER','BOUNCE','OCTO'],names=['Chill','Classic','Insane'];
@@ -1335,17 +1335,17 @@ function showScene(index){
 }
 function stopDemo(){
  if(!demo)return;
- demo=false;[mode,start,diff]=previousMenu;warp=null;screen(true);choose(mode);select(previousMenu[1]);idle=0;
+ demo=false;[mode,start,diff]=previousMenu;warp=null;screen(true);choose(mode);select(previousMenu[1]);lastInput=performance.now();
  $('#demoBar').hidden=true;$('#bossHud').hidden=true
 }
 function wake(event){
- idle=0;
+ lastInput=performance.now();
  if(demo){event.stopImmediatePropagation();event.preventDefault();stopDemo()}
 }
 window.addEventListener('keydown',wake,true);
 window.addEventListener('pointerdown',wake,true);
-window.addEventListener('pointermove',()=>{if(!demo)idle=0});
-window.addEventListener('wheel',()=>{idle=0},{passive:true});
+
+window.addEventListener('wheel',()=>{lastInput=performance.now()},{passive:true});
 function driveDemo(dt){
  demoAge+=dt;
  const duration=scene===6?6:scene===10?4:4.6;
@@ -1534,7 +1534,7 @@ function readPad(){
   if(!now[k]||was[k])continue;
   inputMode(false);
   if(tagEntry){tagKey(k);return}
-  if(demo){stopDemo();return}idle=0;if(k=='back'&&paused&&!menu&&!warp){if($('#title').textContent==='PAUSED')$('#ok').click();else back();return}
+  if(demo){stopDemo();return}lastInput=performance.now();if(k=='back'&&paused&&!menu&&!warp){if($('#title').textContent==='PAUSED')$('#ok').click();else back();return}
   if(navigate(k)||k==' '&&resultFire(k))return;
   if(paused){
    if(warp){if(k=='p')paused=false}
@@ -1553,7 +1553,7 @@ function readPad(){
 function update(dt){
 readPad();
 if(demo)driveDemo(dt);
-else if(menu&&!paused&&document.hasFocus()&&(idle+=dt)>=45){startDemo();return}
+else if(menu&&!paused&&performance.now()-lastInput>=45000){startDemo();return}
 if(!paused&&slow>0&&!warp&&!crash){slow-=dt;dt*=.38}
 if(!menu&&(!paused||aftermath))exitPhase+=dt*(boss ? .63 : 1.15+exitCharge()*5.1);
 if(aftermath){drift(dt);return}if(paused)return;t+=dt;if(crash){crashStep(dt);return}if(warp){
@@ -1994,5 +1994,6 @@ else if(!warp&&warning<=3){text='';drawAlarm()}
 if(text){c.font='900 italic '+Math.max(16,S*.03)+'px Arial';c.textAlign='center';c.lineWidth=6;c.strokeStyle='#020510';c.strokeText(text,W/2,H*.49);c.fillStyle=crash?"#ff7351":lime;c.fillText(text,W/2,H*.49)}
 if(warp)drawWarp(paused?{...warp,p:.55,entered:false}:warp);else if(flash>0){c.fillStyle='rgba(255,30,65,'+flash+')';c.fillRect(0,0,W,H)}
 }}
-kontra.GameLoop({update,render,clearCanvas:false}).start();
+// Keep the title and showcase running on blur. onblur pauses a live run.
+kontra.GameLoop({update,render,clearCanvas:false,blur:true}).start();
 </script></html>
