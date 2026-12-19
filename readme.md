@@ -40,3 +40,9 @@ Git and the [GitHub CLI](https://cli.github.com/) manage the repository. GitHub 
 ## Credits
 
 Game Design 2026 - Alan Richardson - [https://eviltester.com](https://eviltester.com)
+
+## Licence
+
+Tunnel Maze Zoom is released under the [MIT Licence](LICENSE).
+
+Kontra.js is copyright © 2015 Steven Lambert. Its MIT licence notice is included in the game file.
