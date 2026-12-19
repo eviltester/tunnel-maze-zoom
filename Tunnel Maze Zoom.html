@@ -978,9 +978,9 @@ window.addEventListener('resize',clearTouches);
 
 let diff=1,upgrades=[false,false,false],lastInput=performance.now(),demo=false,demoAge=0,previousMenu;
 const killChain={label:'Kill',colour:'#ffdc69',count:0,best:0},devourChain={label:'Devour',colour:lime,count:0,best:0};
-const chains=[killChain,devourChain];
-function resetChains(){for(const streak of chains)streak.count=0}
-function strongestChain(){return Math.max(killChain.count,devourChain.count)}
+let activeChain=null;
+function resetChains(){if(activeChain)activeChain.count=0;activeChain=null}
+function chainLength(){return activeChain?.count||0}
 let extraScore=0,slow=0,closeArmed=false,lastEscape=-10,beat=0;
 let trail=[],labels=[],rings=[],boss=null,fields=[],portals=[],enemyRounds=[],ghost=[],track=[],ghostOn=true,gravity=0;
 const evolved=['LASER','BOUNCE','OCTO'],names=['Chill','Classic','Insane'];
@@ -1218,6 +1218,7 @@ function floatText(q,text,col){labels.push({x:q[0],z:q[1],text,col,age:0});if(la
 function bonusScore(n){addPoints(n);extraScore+=n}
 function killScore(devoured,q,o){
  const streak=devoured?devourChain:killChain;
+ if(activeChain!==streak){resetChains();activeChain=streak}
  streak.count++;
  // Shrink the window smoothly while leaving time for a single movement step.
  streak.window=.25+1.75/(1+.15*(streak.count-1));
@@ -1230,11 +1231,11 @@ function killScore(devoured,q,o){
 }
 function shockwave(){rings.push({at:pos(hero),age:0})}
 function updateExtras(dt){
- for(const streak of chains)if(streak.count&&elapsed>streak.until+1e-8)streak.count=0;
+ if(activeChain&&elapsed>activeChain.until+1e-8)resetChains();
  if(!demo){
   if((fixedRun())&&track.length<=Math.floor(elapsed*15)&&track.length<4500)track.push(pos(hero).map(n=>Math.round(n*100)/100))
  }
- trail.unshift(pos(hero));trail.length=Math.min(trail.length,45,5+strongestChain()*4);
+ trail.unshift(pos(hero));trail.length=Math.min(trail.length,45,5+chainLength()*4);
  labels=labels.filter(o=>(o.age+=dt)<.94);rings=rings.filter(o=>(o.age+=dt)<.78);
  if(warning<=3&&!boss?.active){
   beat-=dt;if(beat<=0){spatial('rim',[hero.x,rimDepth],.29);beat=.29+warning*.16}
@@ -1372,7 +1373,7 @@ function drawWorld(sprite){
  }
  for(let i=trail.length-1;i>=1;i--){
   const a=1-i/trail.length;
-  sprite(...trail[i],()=>{c.globalAlpha=a*.65;circle(0,.35,.2*a,strongestChain()>1?'hsl('+((i*14+t*75)%360)+' 94% 66%)':cyan)})
+  sprite(...trail[i],()=>{c.globalAlpha=a*.65;circle(0,.35,.2*a,chainLength()>1?'hsl('+((i*14+t*75)%360)+' 94% 66%)':cyan)})
  }
  for(const b of enemyRounds)sprite(b.x,b.z,()=>{glow(0,0,.63,'#ff003c');circle(0,0,.17,'#ff5260');circle(0,0,.08,'white')});
  for(const ring of rings){
@@ -1735,6 +1736,7 @@ const driftSpeed=.17*rimSpeed;
 cam=Math.min(p[1]+.055/k,cam+dt*(driftSpeed+Math.max(0,p[1]-cam-.48)*4));
 items=items.filter(o=>{if(o.z<rimDepth||!near(p,[o.x,o.z]))return true;if(o.heart){gainLife(false);return false}if(o.bolt||o.gun!=null){supplyPickup(o,p);return false}if(o.pill)pills++;else sparks++;award(o.pill?50:10);if(o.pill){activatePill()}else noise(780,.06);burst(p,o.pill?'#ffda45':cyan);return false});
 if(!devourer()&&fireKeys.some(key=>keys[key])&&cool<=0&&reload[weapon]<=0&&ammo[weapon]>0){
+if(activeChain===devourChain)resetChains();
 if(weapon===2&&boosted(2))for(let dx of [-1,1])for(let dz of [-1,1])shots.push({...actor(hero.x,hero.z),dx,dz,type:2,life:.54});
 for(let d of [['w'],['a','w','d'],['a','w','d','s']][weapon]){let o=actor(hero.p>.5?hero.X:hero.x,hero.p>.5?hero.Z:hero.z);o.type=weapon;o.bounces=weapon===1&&boosted(1)?3:0;o.laser=weapon===0&&boosted(0);if(o.laser)o.stopZ=o.z+laserRange;o.dir=d;o.life=weapon==2?.54:1.1;shots.push(o)}
 cool=.12;reload[weapon]=interval[weapon];fireSound();
@@ -2123,7 +2125,8 @@ $('#depth').innerHTML='<small>Sector '+sectorID()+(fixedRun()?' · Lap '+(cycle+
 const side=sectorSide(),mult=factors[side];
 $('#score').innerHTML='<small style="letter-spacing:0">Score <b style="color:'+(mult===2?lime:mult>1?'#ffdc59':cyan)+'">'+mult+'×</b></small>'+ String(points).padStart(6,'0')+(racing?'<small style="letter-spacing:0;margin:5px 0 0">'+elapsed.toFixed(1)+' / '+stage[5]+'s</small><small style="color:'+lime+';letter-spacing:0;margin:0">Time +'+timeBonus()+'</small><small style="color:'+(onPace()?lime:'#ff9475')+';letter-spacing:0;margin:0">'+(onPace()?'★':'☆')+' Speed ≤ '+speedLimit()+'s</small>':'');
 if(devourer())$('#appetite').innerHTML=power>0?'<strong>DEVOUR '+power.toFixed(1)+'s</strong>':'DODGE';
-for(const streak of chains)if(streak.count>1){
+if(chainLength()>1){
+ const streak=activeChain;
  const fraction=Math.min(1,Math.max(0,(streak.until-elapsed)/streak.window));
  $('#score').innerHTML+='<small style="color:'+streak.colour+';letter-spacing:0;padding-bottom:2px;background:linear-gradient(currentColor,currentColor) left bottom / '+(100*fraction)+'% 2px no-repeat">'+streak.label+' chain ×'+streak.count+'</small>'
 }
