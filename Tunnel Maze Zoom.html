@@ -782,7 +782,7 @@ function inputMode(touch){
 }
 window.addEventListener('pointerdown',e=>inputMode(e.pointerType==='touch'),true);
 function screen(home){lastInput=performance.now();restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
-function play(){pendingHearts=lifeFlash=0;upgrades=[false,false,false];peak=0;ammo=capacity.slice();regen=0;runKills=clears=runStars=0;lapStars=lapCount=0;audio();screen(false);level=start;hp=diff===0?5:3;points=weapon=cycle=0;setup();noise(320,.35)}
+function play(){pendingHearts=lifeFlash=0;upgrades=[false,false,false];killChain.best=devourChain.best=0;ammo=capacity.slice();regen=0;runKills=clears=runStars=0;lapStars=lapCount=0;audio();screen(false);level=start;hp=diff===0?5:3;points=weapon=cycle=0;setup();noise(320,.35)}
 $('#play').onclick=play;
 function modal(title,body,ok,fn){document.activeElement.blur();quiet();clearTouches();paused=true;keys={};$('#overlay').hidden=false;$('#title').textContent=title;$('#body').innerHTML=body;$('#ok').textContent=ok;$('#ok').onclick=fn;$('#home').hidden=menu;$('#home').textContent=title==='PAUSED'?'QUIT GAME':'MAIN MENU';$('#overlay').classList.toggle('compact',title==='PAUSED');$('#overlay article').scrollTop=0;if(!usingTouch&&(title==='PAUSED'||title==='GAME OVER'))$('#ok').focus()}
 function back(){lastInput=performance.now();screen(true);select(start);menuPrefs();best()}
@@ -977,7 +977,11 @@ canvas.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('resize',clearTouches);
 
 let diff=1,upgrades=[false,false,false],lastInput=performance.now(),demo=false,demoAge=0,previousMenu;
-let chain=0,peak=0,lastKill=-9,extraScore=0,slow=0,closeArmed=false,lastEscape=-10,beat=0;
+const killChain={label:'Kill',colour:'#ffdc69',count:0,best:0},devourChain={label:'Devour',colour:lime,count:0,best:0};
+const chains=[killChain,devourChain];
+function resetChains(){for(const streak of chains)streak.count=0}
+function strongestChain(){return Math.max(killChain.count,devourChain.count)}
+let extraScore=0,slow=0,closeArmed=false,lastEscape=-10,beat=0;
 let trail=[],labels=[],rings=[],boss=null,fields=[],portals=[],enemyRounds=[],ghost=[],track=[],ghostOn=true,gravity=0;
 const evolved=['LASER','BOUNCE','OCTO'],names=['Chill','Classic','Insane'];
 function read(key,otherwise){try{return JSON.parse(localStorage.getItem('tmz:'+key))??otherwise}catch{return otherwise}}
@@ -1181,7 +1185,7 @@ function drawHeart(){
 }
 
 function resetExtras(){
- chain=extraScore=slow=beat=gravity=0;lastKill=lastEscape=-10;closeArmed=false;
+ resetChains();extraScore=slow=beat=gravity=0;lastEscape=-10;closeArmed=false;
  trail=[];labels=[];rings=[];track=[];fields=[];portals=[];enemyRounds=[];
  boss=mobs.find(o=>o.kind===6)||null;
  if(boss){boss.hull=boss.max=8+Math.min(8,Math.floor(level/10));boss.active=false;boss.z=boss.Z=stage[5]-1;boss.volley=0;boss.wait=1.35}
@@ -1212,18 +1216,25 @@ function addFeatures(first,end){
 }
 function floatText(q,text,col){labels.push({x:q[0],z:q[1],text,col,age:0});if(labels.length>14)labels.shift()}
 function bonusScore(n){addPoints(n);extraScore+=n}
-function killScore(base,q,o){
- chain=elapsed-lastKill<=2?Math.min(5,chain+1):1;peak=Math.max(peak,chain);lastKill=elapsed;
- const score=award(base),value=Math.round(score*chain*(diff===2?1.5:1));
- bonusScore(value-score);floatText(q,'+'+value+(chain>1?'  ×'+chain:''),base===250?lime:'#ffdc69');spatial(kinds[o.kind],q,.18)
+function killScore(devoured,q,o){
+ const streak=devoured?devourChain:killChain;
+ streak.count++;
+ // Shrink the window smoothly while leaving time for a single movement step.
+ streak.window=.25+1.75/(1+.15*(streak.count-1));
+ streak.until=elapsed+streak.window;
+ streak.best=Math.max(streak.best,streak.count);
+ const score=award(devoured?250:100),value=Math.round(score*streak.count*(diff===2?1.5:1));
+ bonusScore(value-score);
+ floatText(q,'+'+value+(streak.count>1?'  ×'+streak.count:''),streak.colour);
+ spatial(kinds[o.kind],q,.18)
 }
 function shockwave(){rings.push({at:pos(hero),age:0})}
 function updateExtras(dt){
- if(chain&&elapsed-lastKill>2)chain=0;
+ for(const streak of chains)if(streak.count&&elapsed>streak.until+1e-8)streak.count=0;
  if(!demo){
   if((fixedRun())&&track.length<=Math.floor(elapsed*15)&&track.length<4500)track.push(pos(hero).map(n=>Math.round(n*100)/100))
  }
- trail.unshift(pos(hero));trail.length=Math.min(trail.length,5+chain*4);
+ trail.unshift(pos(hero));trail.length=Math.min(trail.length,45,5+strongestChain()*4);
  labels=labels.filter(o=>(o.age+=dt)<.94);rings=rings.filter(o=>(o.age+=dt)<.78);
  if(warning<=3&&!boss?.active){
   beat-=dt;if(beat<=0){spatial('rim',[hero.x,rimDepth],.29);beat=.29+warning*.16}
@@ -1323,7 +1334,7 @@ function bossStep(dt,p){
   b.life=0;boss.hull--;boss.blink=.1;burst(pos(b),'#ffac56');if(boss.hull<=0)break
  }
  if(eatenBoss||(!devourer()&&boss.hull<=0)){
-  let q=pos(boss);if(eatenBoss)eaten++;kills++;runKills++;killScore(eatenBoss?250:100,q,boss);bonusScore(1500);
+  let q=pos(boss);if(eatenBoss)eaten++;kills++;runKills++;killScore(eatenBoss,q,boss);bonusScore(1500);
   for(let i=0;i<5;i++)defeat([q[0]+Math.cos(i*1.256),q[1]+Math.sin(i*1.256)],boss,i%2===0);
   rings.push({at:q,age:0});slow=.72;explosionSound();announce('GUARDIAN DOWN  +1500',1.3);
   mobs=mobs.filter(o=>o!==boss);items=items.filter(o=>!o.arena);boss=null;enemyRounds=[];shield=1.2;resetRim(hero.z)
@@ -1361,7 +1372,7 @@ function drawWorld(sprite){
  }
  for(let i=trail.length-1;i>=1;i--){
   const a=1-i/trail.length;
-  sprite(...trail[i],()=>{c.globalAlpha=a*.65;circle(0,.35,.2*a,chain>1?'hsl('+((i*14+t*75)%360)+' 94% 66%)':cyan)})
+  sprite(...trail[i],()=>{c.globalAlpha=a*.65;circle(0,.35,.2*a,strongestChain()>1?'hsl('+((i*14+t*75)%360)+' 94% 66%)':cyan)})
  }
  for(const b of enemyRounds)sprite(b.x,b.z,()=>{glow(0,0,.63,'#ff003c');circle(0,0,.17,'#ff5260');circle(0,0,.08,'white')});
  for(const ring of rings){
@@ -1574,7 +1585,7 @@ function explosionSound(){
 }
 function hit(rim,cause='ENEMY COLLISION'){
  if(crash||(!rim&&shield>0))return;closeArmed=false;
- chain=slow=0;hits++;hp--;shield=2.25;
+ resetChains();slow=0;hits++;hp--;shield=2.25;
  quiet();trail=[];labels=[];rings=[];fx=[];
  clearTouches();defeats=[];warning=Infinity;ttl=flash=0;queue='';buffer=0;
  crash={rim,cause,age:0,from:cam,loc:pos(hero),fatal:hp<=0,
@@ -1626,7 +1637,7 @@ function endRun(reason){
  const row=(label,value)=>'<div class="pair">'+label+'<b>'+value+'</b></div>';
  const body='<div class="reason">'+reason+' &nbsp; / &nbsp; '+stage[0]+'</div><div class="tally"><small>FINAL SCORE</small>'+points.toLocaleString()+'</div>'+
 row('Sector '+sectorID()+(fixedRun()?'  ·  Lap '+(cycle+1):''),hero.z+' / '+stage[5]+' rings')+
- row('Sectors cleared',clears)+row('Enemies defeated',runKills)+row('Stars earned','★ '+runStars)+row('Best combo',peak+'×');
+ row('Sectors cleared',clears)+row('Enemies defeated',runKills)+row('Stars earned','★ '+runStars)+(devourer()?'':row('Best kill chain',killChain.best+'×'))+row('Best devour chain',devourChain.best+'×');
  $('#overlay').classList.add('over');return finishScore(body)
 
 }
@@ -1739,7 +1750,7 @@ mobs=mobs.filter(o=>{
 if(o===boss||crash||o.z<cam-4||o.z>cam+13)return true;
 patrolStep(o,dt);
 if(o.shell>0&&power<=0){o.shell-=dt;return true}
-let q=pos(o);if(q[1]<rimDepth)return false;if(near(p,q)){if(power>0){eaten++;kills++;runKills++;killScore(250,q,o);defeat(q,o,true);noise(920,.2,.04);return false}if(shield<=0){hit(false,kinds[o.kind].toUpperCase()+' COLLISION');burst(q,'#ff3046');return devourer()||o.kind===6}}
+let q=pos(o);if(q[1]<rimDepth)return false;if(near(p,q)){if(power>0){eaten++;kills++;runKills++;killScore(true,q,o);defeat(q,o,true);noise(920,.2,.04);return false}if(shield<=0){hit(false,kinds[o.kind].toUpperCase()+' COLLISION');burst(q,'#ff3046');return devourer()||o.kind===6}}
 for(let b of shots)if(b.life>0&&near(pos(b),q)){
 
  if(o.kind===4&&power<=0){
@@ -1749,7 +1760,7 @@ for(let b of shots)if(b.life>0&&near(pos(b),q)){
    if(ways.length)step(child,ways[i%ways.length]);fragments.push(child)
   }
  }
- kills++;runKills++;killScore(100,q,o);defeat(q,o,false);if(b.type==1&&!b.bounces)b.life=0;return false}
+ kills++;runKills++;killScore(false,q,o);defeat(q,o,false);if(b.type==1&&!b.bounces)b.life=0;return false}
 return true});
 mobs.push(...fragments);
 if(pendingHearts&&!crash)deliverHearts();
@@ -2112,7 +2123,11 @@ $('#depth').innerHTML='<small>Sector '+sectorID()+(fixedRun()?' · Lap '+(cycle+
 const side=sectorSide(),mult=factors[side];
 $('#score').innerHTML='<small style="letter-spacing:0">Score <b style="color:'+(mult===2?lime:mult>1?'#ffdc59':cyan)+'">'+mult+'×</b></small>'+ String(points).padStart(6,'0')+(racing?'<small style="letter-spacing:0;margin:5px 0 0">'+elapsed.toFixed(1)+' / '+stage[5]+'s</small><small style="color:'+lime+';letter-spacing:0;margin:0">Time +'+timeBonus()+'</small><small style="color:'+(onPace()?lime:'#ff9475')+';letter-spacing:0;margin:0">'+(onPace()?'★':'☆')+' Speed ≤ '+speedLimit()+'s</small>':'');
 if(devourer())$('#appetite').innerHTML=power>0?'<strong>DEVOUR '+power.toFixed(1)+'s</strong>':'DODGE';
-if(chain>1)$('#score').innerHTML+='<small style="color:#ffdc59;letter-spacing:0">CHAIN ×'+chain+'</small>';drawRack();
+for(const streak of chains)if(streak.count>1){
+ const fraction=Math.min(1,Math.max(0,(streak.until-elapsed)/streak.window));
+ $('#score').innerHTML+='<small style="color:'+streak.colour+';letter-spacing:0;padding-bottom:2px;background:linear-gradient(currentColor,currentColor) left bottom / '+(100*fraction)+'% 2px no-repeat">'+streak.label+' chain ×'+streak.count+'</small>'
+}
+drawRack();
 $('#gapTime').textContent=boss?.active?'RIM HELD':!crash&&!warp?'RIM '+(Math.ceil(warning*10-1e-7)/10).toFixed(1)+'s':'';
 $('#gapTime').style.color=warning<=3?'#ff7952':'#ffbc71';
 // Fade only the portion of the HUD directly over the ship.
