@@ -286,7 +286,7 @@ let W,H,S,menu=true,paused=false,mode=0,start=0,level=0,N,k,cam,t=0,spin=0,stage
 const guns=['Pulse','Trident','Nova'],lime='#c1ff39',cyan='#54efff';
 // Recreate the backing store at sector and fullscreen boundaries. A CSS resize
 // alone cannot recover a lost canvas or a stale clip/transform.
-let displayLost=false,rebuilding=false,nextProbe=0,pixelScale=1,renderFault=false;
+let resumeRequested=false,displayLost=false,rebuilding=false,nextProbe=0,pixelScale=1,renderFault=false;
 const probe=document.createElement('canvas');
 probe.width=48;probe.height=32;
 const probeContext=probe.getContext('2d',{willReadFrequently:true});
@@ -301,7 +301,10 @@ function displayPause(){
  rebuilding=true;
  if(!menu&&!paused&&!demo&&!aftermath){
   pause();
-  if(!warp)$('#title').textContent='DISPLAY PAUSED'
+  if(!warp){
+   document.body.classList.remove('hideCursor');
+   $('#title').textContent='DISPLAY PAUSED'
+  }
  }
 }
 let previousSample=null,stillSince=0,lastPaint=0;
@@ -908,12 +911,21 @@ function updateCursor(){
  document.body.classList.toggle('hideCursor',playing&&performance.now()>=cursorUntil)
 }
 
-function screen(home){lastInput=performance.now();restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#credit','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
+function screen(home){resumeRequested=false;lastInput=performance.now();restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#credit','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
 function play(){pendingHearts=lifeFlash=0;upgrades=[false,false,false];killChain.best=devourChain.best=0;ammo=capacity.slice();regen=0;runKills=clears=runStars=0;lapStars=lapCount=0;audio();screen(false);level=start;hp=diff===0?5:3;points=weapon=cycle=0;setup();noise(320,.35)}
 $('#play').onclick=play;
 function modal(title,body,ok,fn){document.activeElement.blur();quiet();clearTouches();paused=true;keys={};$('#overlay').hidden=false;$('#title').textContent=title;$('#body').innerHTML=body;$('#ok').textContent=ok;$('#ok').onclick=fn;$('#home').hidden=menu;$('#home').textContent=title==='PAUSED'?'QUIT GAME':'MAIN MENU';$('#overlay').classList.toggle('compact',title==='PAUSED');$('#overlay article').scrollTop=0;if(!usingTouch&&(title==='PAUSED'||title==='RUN COMPLETE'))$('#ok').focus()}
 function back(){lastInput=performance.now();screen(true);select(start);menuPrefs();best()}
 $('#home').onclick=back;
+function resumePlay(){
+ if(rebuilding||displayLost||c.isContextLost?.()){
+  // Keep the run frozen until a replacement frame is actually visible.
+  resumeRequested=true;
+  $('#ok').textContent='WAITING FOR DISPLAY';
+  return
+ }
+ screen(false)
+}
 function pause(){
  if(menu||paused||demo)return;
  if(!rebuilding&&!displayLost)resize();
@@ -921,7 +933,7 @@ function pause(){
  const rows=[['Move','↑ ↓ ← →  /  WASD'],['Fire','Space  /  Z X C V B N M'],['Switch','Q F G H E R T Y  /  1 2 3'],['Pause','P  /  Esc']];
  if(devourer())rows.splice(1,2,['Start','Space  /  Fire']);
  const controls=rows.map(([label,k])=>'<div><span>'+label+'</span><b>'+k+'</b></div>').join('');
- modal('PAUSED','<div id="keyGuide">'+controls+'</div><small>↑ ↓ SELECT  ·  FIRE TO CHOOSE</small>','BACK TO GAME',()=>screen(false))
+ modal('PAUSED','<div id="keyGuide">'+controls+'</div><small>↑ ↓ SELECT  ·  FIRE TO CHOOSE</small>','BACK TO GAME',resumePlay)
 }
 function navigate(k){
  if(!(menu||paused)||warp||tagEntry)return false;
@@ -1007,7 +1019,7 @@ function supplyPickup(o,p){
 }
 function drawSupply(i){
  const ink=tones[i],r=.38+.025*Math.sin(5*t);
- glow(0,0,.71,ink+'a0');
+ glow(0,0,.71,ink,160/255);
  circle(0,0,r,'#050e25');c.lineWidth=.045;c.strokeStyle=ink;c.stroke();
  c.save();c.scale(.019,.019);c.translate(-16,-16);
  c.strokeStyle=ink;c.lineWidth=3.5;c.lineJoin=c.lineCap='round';c.stroke(pickupArt[i]);c.restore()
@@ -1427,9 +1439,9 @@ function updateGenerators(dt,p){
  })
 }
 function drawGenerator(g){
- const ink=power>0?lime:g.flash>0?'#fff':g.waves>=3?'#8792a5':g.spec.colour;
+ const ink=power>0?lime:g.flash>0?'#ffffff':g.waves>=3?'#8792a5':g.spec.colour;
  const pulse=g.warning&&power<=0 ? .5+.5*Math.sin(t*22) : 0;
- glow(0,0,.72+.22*pulse,ink+'99');
+ glow(0,0,.72+.22*pulse,ink,.6);
  circle(0,0,.43,'#06091e');c.lineWidth=.034;c.strokeStyle=ink;c.stroke();
  c.save();c.rotate(t*(g.type===3?-1:1));
  for(let i=0;i<6;i++){
@@ -1969,7 +1981,12 @@ function readPad(){
 function update(dt){
 // Stop before a delayed animation frame can simulate a whole burst of unseen action.
 if(!paused&&!menu&&!demo&&!warp&&!aftermath&&lastPaint&&performance.now()-lastPaint>550){displayPause();return}
-if(displayLost||rebuilding||c.isContextLost?.()||!canvas.width||!canvas.height||!innerWidth||!innerHeight){displayPause();return}
+if(displayLost||rebuilding||c.isContextLost?.()||!canvas.width||!canvas.height||!innerWidth||!innerHeight){
+ displayPause();
+ // The menu and controller work even if the canvas cannot draw.
+ if(paused||menu)readPad();
+ return
+}
 readPad();
 if(demo)driveDemo(dt);
 else if(menu&&!paused&&performance.now()-lastInput>=45000){startDemo();return}
@@ -2045,7 +2062,14 @@ function point(x,z){let f=mod(x+.5,N)/stage[1],r=R*Math.exp((cam-z)*k),a=(f%1*2-
 let R;
 function path(ps,col,stroke,w=1){c.beginPath();for(let p of ps)c.lineTo(...p);c.closePath();c.fillStyle=col;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}}
 function circle(x,y,r,col){c.beginPath();c.arc(x,y,r,0,pi*2);c.fillStyle=col;c.fill()}
-function glow(x,y,r,col){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)}
+function glow(x,y,r,col,opacity=1){
+ // Opacity is independent of the colour syntax, including shorthand hex.
+ const gradient=c.createRadialGradient(x,y,0,x,y,r);
+ gradient.addColorStop(0,col);gradient.addColorStop(1,'transparent');
+ const alpha=c.globalAlpha;
+ c.globalAlpha=alpha*opacity;c.fillStyle=gradient;c.fillRect(x-r,y-r,2*r,2*r);
+ c.globalAlpha=alpha
+}
 function wall(x,z,horiz,h,r){
 let a=horiz?.59:.099,b=horiz?.115:.61;
 let face=[point(x-a,z-b),point(x+a,z-b),point(x+a,z+b),point(x-a,z+b)],inner=face.map(([x,y])=>[x*.956,y*.956]);
@@ -2134,7 +2158,7 @@ function drawEnemy(o){
  if(id===6)c.scale(1.85,1.85);
  if(id===7)c.scale(.62,.62);
  if(o.shell>0)c.globalAlpha=.68;
- glow(0,0,.72,col+'99');
+ glow(0,0,.72,col,.6);
  if(edible){
   c.strokeStyle=power<1.5?'#fff5ab':lime;c.lineWidth=.029;c.beginPath();c.arc(0,0,.45,-pi/2,pi*2*power/6-pi/2);c.stroke()
  }
@@ -2320,7 +2344,8 @@ function render(){
    if(!sceneVisible(!paused&&!launch&&!crash))throw new Error('Missing or stalled maze image');
    nextProbe=now+250
   }
-  lastPaint=performance.now();rebuilding=renderFault=false
+  lastPaint=performance.now();rebuilding=renderFault=false;
+  if(resumeRequested&&paused&&document.hasFocus())screen(false)
  }catch(error){
   if(!renderFault)console.error('Maze render failed in sector '+sectorID(),error);
   renderFault=true;displayPause();
@@ -2385,7 +2410,7 @@ drawEnemy(o)});
 for(let b of hazards)sprite(...pos(b),()=>{
  if(!b.mine){glow(0,0,.45,'#ff2600');circle(0,0,.15,'#ff581b');circle(0,0,.079,'white');return}
  c.rotate(t*1.6);let col=b.life>3.7?'#ffe488':'#ff4455';
- glow(0,0,.48,col+'92');
+ glow(0,0,.48,col,146/255);
  for(let i=0;i<4;i++){c.rotate(pi/2);path([[-.1,.1],[0,.36],[.1,.1]],col)}
  circle(0,0,.19,col);circle(0,0,.12,'#25062c');circle(0,0,.065,'white')
 });
@@ -2410,7 +2435,7 @@ if(launch&&!warp){
   c.stroke();c.restore()
  }
  if(!aftermath&&(!crash||!crash.boom))sprite(...pos(hero),()=>{
-let col=power>0?lime:cyan;glow(0,0,.85,col+'ab');
+let col=power>0?lime:cyan;glow(0,0,.85,col,171/255);
 if(!menu&&(shield>0||power>0)){c.strokeStyle=col;c.lineWidth=.025;c.beginPath();c.arc(0,0,.465+.025*Math.sin(t*10),0,pi*2);c.stroke()}
 path([[-.11,.18],[0,.72+.13*Math.sin(t*33)],[.11,.18]],col);
 path([[0,-.46],[.35,.31],[0,.18],[-.35,.31]],'white',col,.04);
