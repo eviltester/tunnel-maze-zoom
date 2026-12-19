@@ -166,7 +166,9 @@ main label{margin:1.6vh 0 6px}main .go{margin-top:2vh}
 #dial{position:relative;overflow:clip;overflow-clip-margin:5px;width:min(100%,74vw,38vh,280px);aspect-ratio:1;margin:10px auto;border:1px solid #53dfffa3;border-radius:50%;background:radial-gradient(circle,#040a1d 47%,#163d60 48%,#07132c 51%,#0d2842);container-type:inline-size}
 #rotor,#initials{position:absolute;inset:0;display:grid;place-content:center;grid-auto-flow:column}
 #rotor{transform:rotate(var(--angle));transition:transform .14s ease-out}
-#rotor button{position:absolute;left:45%;top:45%;width:10%;height:10%;padding:0;margin:0;border:0;border-radius:50%;font:bold 6cqw monospace;background:none;transform:rotate(calc(var(--i)*360deg/26)) translateY(-44cqw) rotate(calc(var(--i)*-360deg/26 - var(--angle)));transition:transform .14s ease-out}
+#rotor button{position:absolute;left:45%;top:45%;width:10%;height:10%;padding:0;margin:0;border:0;border-radius:50%;font:bold 6cqw monospace;background:none;transform:rotate(calc(var(--i)*360deg/var(--slots))) translateY(-44cqw) rotate(calc(var(--i)*-360deg/var(--slots) - var(--angle)));transition:transform .14s ease-out}
+#rotor button:last-child{font:900 3.8cqw Arial;letter-spacing:-.07em}
+#rotor button:last-child:not(.current):not(:hover){color:#ffda60}
 #initials{pointer-events:none;gap:2cqw;font:bold 17cqw monospace}
 #initials b{padding:1cqw 3cqw;border-bottom:2px solid #60dfff}
 #dial .current,#rotor button:hover{background:var(--lime);color:#061227;text-shadow:none;box-shadow:0 0 14px #cbff4273}
@@ -999,12 +1001,16 @@ function difficulty(i){diff=i;menuPrefs();best();select(start)}
 ;[...$('#difficulty').children].forEach((b,i)=>b.onclick=()=>difficulty(i));
 ghostOn=read('ghost',true);
 $('#ghostToggle').onclick=()=>{ghostOn=!ghostOn;save('ghost',ghostOn);menuPrefs()};
-const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const letters=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ','END'];
+const dialValue=n=>letters[mod(n,letters.length)];
+function tagText(entry){
+ return entry.values.slice(0,entry.index+1).map(dialValue).filter(l=>l!=='END').join('').padEnd(3,'-')
+}
 let tagEntry=null;
 function boardKey(){return 'scores-v1-'+mode+'-'+diff}
 function scores(){
  const rows=read(boardKey(),[]);
- return Array.isArray(rows)?rows.filter(r=>r&&typeof r.tag==='string'&&/^[A-Z]{3}$/.test(r.tag)&&Number.isSafeInteger(r.score)&&Number.isSafeInteger(r.clears)).slice(0,10):[]
+ return Array.isArray(rows)?rows.filter(r=>r&&typeof r.tag==='string'&&/^(?:[A-Z]{3}|[A-Z]{2}-|[A-Z]--|---)$/.test(r.tag)&&Number.isSafeInteger(r.score)&&Number.isSafeInteger(r.clears)).slice(0,10):[]
 }
 function boardLabel(){return (devourer()?'DEVOURER':fixedRun()?'ARCADE':'ENDLESS')+' · '+names[diff].toUpperCase()}
 function highScores(){
@@ -1022,22 +1028,24 @@ function finishScore(body){
  if(demo||points<=0||rank>10)return results();
  tagEntry={index:0,values:[0,0,0],readyAt:0,results};
  $('#overlay').classList.add('tagging');
- modal('HIGH SCORE','<small>'+boardLabel()+' · #'+rank+'</small><div id="tagPoints">'+points.toLocaleString()+'</div><div id="dial"><div id="rotor">'+[...letters].map((l,i)=>'<button tabindex="-1" style="--i:'+i+'">'+l+'</button>').join('')+'</div><div id="initials" aria-live="polite"></div></div><div id="dialKeys"><button aria-label="Previous letter">‹</button><span>ROTATE  ← →<br>FIRE TO LOCK</span><button aria-label="Next letter">›</button></div>', 'LOCK LETTER',lockLetter);
+ modal('HIGH SCORE','<small>'+boardLabel()+' · #'+rank+'</small><div id="tagPoints">'+points.toLocaleString()+'</div><div id="dial"><div id="rotor">'+letters.map((l,i)=>'<button tabindex="-1" style="--i:'+i+'">'+l+'</button>').join('')+'</div><div id="initials" aria-live="polite"></div></div><div id="dialKeys"><button aria-label="Previous letter">‹</button><span>ROTATE  ← →<br>FIRE TO LOCK</span><button aria-label="Next letter">›</button></div>', 'LOCK LETTER',lockLetter);
  $('#home').hidden=true;
  $('#body').insertAdjacentHTML('beforeend','<button id="undoTag">SKIP</button>');
  $('#undoTag').onclick=undoLetter;
  $('#dialKeys button').onclick=()=>turnLetter(-1);
  $('#dialKeys button:last-child').onclick=()=>turnLetter(1);
- [...$('#rotor').children].forEach((b,i)=>b.onclick=()=>turnLetter(mod(i-tagEntry.values[tagEntry.index]+13,26)-13));
+ [...$('#rotor').children].forEach((b,i)=>b.onclick=()=>turnLetter(mod(i-tagEntry.values[tagEntry.index]+13,letters.length)-13));
  paintTag()
 }
 function paintTag(){
  const {values,index}=tagEntry,n=values[index];
- $('#rotor').style.setProperty('--angle',-n*360/26+'deg');
- [...$('#rotor').children].forEach((b,i)=>b.classList.toggle('current',i===mod(n,26)));
- $('#initials').innerHTML=values.map((v,i)=>'<b class="'+(i===index?'current':'')+'">'+(i>index?'–':letters[mod(v,26)])+'</b>').join('');
+ const ending=dialValue(n)==='END';
+ $('#rotor').style.setProperty('--slots',letters.length);
+ $('#rotor').style.setProperty('--angle',-n*360/letters.length+'deg');
+ [...$('#rotor').children].forEach((b,i)=>b.classList.toggle('current',i===mod(n,letters.length)));
+ $('#initials').innerHTML=values.map((v,i)=>'<b class="'+(i===index?'current':'')+'">'+(i>index||i===index&&ending?'-':dialValue(v))+'</b>').join('');
  $('#undoTag').textContent=index?'BACK ONE LETTER':'SKIP';
- $('#ok').textContent=index===2?'SAVE TAG':'LOCK LETTER  '+(index+1)+' / 3'
+ $('#ok').textContent=ending?'SAVE TAG  •  '+tagText(tagEntry):index===2?'SAVE TAG':'LOCK LETTER  '+(index+1)+' / 3'
 }
 function turnLetter(step){tagEntry.values[tagEntry.index]+=step;paintTag()}
 function undoLetter(){if(tagEntry.index){tagEntry.index--;paintTag()}else tagEntry.results()}
@@ -1083,13 +1091,14 @@ function lockLetter(){
  const entry=tagEntry;
  const now=performance.now();
  if(now<entry.readyAt)return;
- fireSound();letterStorm(entry.index===2);
- if(entry.index<2){
+ const finish=entry.index===2||dialValue(entry.values[entry.index])==='END';
+ fireSound();letterStorm(finish);
+ if(!finish){
   entry.readyAt=now+300;
   entry.values[entry.index+1]=entry.values[entry.index];
   entry.index++;paintTag();return
  }
- const tag=entry.values.map(v=>letters[mod(v,26)]).join(''),rows=scores(),record={tag,score:points,clears};
+ const tag=tagText(entry),rows=scores(),record={tag,score:points,clears};
  rows.push(record);rows.sort((a,b)=>b.score-a.score);
  const rank=rows.indexOf(record)+1;
  let message='SCORE NOT SAVED';
