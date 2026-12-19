@@ -275,6 +275,12 @@ function devourer(){return mode===DEVOURER}
 function fixedRun(){return mode===0||devourer()}
 function pace(){return fixedRun()?1+.15*cycle:1+.32*(1-Math.exp(-level/50))}
 
+function combatGoal(){
+ // Follow each world's peaks and recovery sectors. Short Endless maps cap the quota.
+ const target=5+world+Math.round(5*rhythm[chapter]);
+ if(devourer())return Math.max(4,Math.ceil(target*.6));
+ return fixedRun()?target:Math.min(target,Math.ceil(stage[5]*.55))
+}
 function timeBonus(){return Math.max(0,stage[5]*100-Math.round(elapsed*100))}
 let bolts,boltPoints,sparks,pills,eaten,kills,hits,entryScore,warp=null,lapStars=0,lapCount=0;
 let defeats=[],launch=null,hazards=[],routes=null,routeKey=-1;
@@ -819,12 +825,12 @@ function nextSector(){
 function complete(){quiet();saveGhost();clearTouches();clears++;warning=Infinity;
 
 
- const stars=1+Number(!hits)+Number(kills>=3),speedBonus=timeBonus(),bonus=1000+(stars-1)*500+speedBonus,lapEnd=fixedRun()&&level===99;
+ const stars=1+Number(!hits)+Number(kills>=combatGoal()),speedBonus=timeBonus(),bonus=1000+(stars-1)*500+speedBonus,lapEnd=fixedRun()&&level===99;
  runStars+=stars;lapStars+=stars;lapCount++;points+=bonus;best(true);noise(1250,.45,.16);
  let record=false,personal=elapsed;
  if(!demo)try{const id='worlds-'+(mode===1?'tmz-endless-time-rings-'+stage[5]:(devourer()?'devourer-time-':'riftline-time-')+cycle+'-'+level)+'-d'+diff,old=Number(localStorage.getItem(id));
  if(old)personal=Math.min(old,elapsed);if(!old||elapsed<old){localStorage.setItem(id,elapsed);record=!!old}}catch{}
- warp={boostEarned:stars===3&&!devourer()&&!demo,p:0,readyAt:performance.now()+2000,name:stage[0],speedBonus,personal:personal.toFixed(2),par:stage[5],score:points,sideBonus,extraScore,bolts,boltPoints,sparks,pills,eaten,hits,hp,entered:false,stars,bonus,record,lapEnd,seconds:elapsed.toFixed(2),number:sectorID(),lap:cycle+1,total:lapStars,count:lapCount,kills,gain:points-entryScore,hue:stage[2]};
+ warp={goal:combatGoal(),boostEarned:stars===3&&!devourer()&&!demo,p:0,readyAt:performance.now()+2000,name:stage[0],speedBonus,personal:personal.toFixed(2),par:stage[5],score:points,sideBonus,extraScore,bolts,boltPoints,sparks,pills,eaten,hits,hp,entered:false,stars,bonus,record,lapEnd,seconds:elapsed.toFixed(2),number:sectorID(),lap:cycle+1,total:lapStars,count:lapCount,kills,gain:points-entryScore,hue:stage[2]};
  document.body.classList.add('warping');
 }
 const capacity=[Infinity,6,4],interval=[.16,.29,.62],tones=[cyan,lime,'#fa78ff'];
@@ -1721,11 +1727,11 @@ function drawWarp(w){
  line((devourer()?'DEVOURER':mode===1?'ENDLESS':'LAP '+w.lap)+'   /   SECTOR '+w.number+'   /   '+w.name,-251,15,cyan);
  line(w.lapEnd?'LAP '+w.lap+' COMPLETE':w.stars==3?'PERFECT CLEAR':'SECTOR CLEAR',-207,42,white,'900 italic ');
  for(let j=0;j<3;j++){
-  let won=[true,!w.hits,w.kills>=3][j],a=smooth((p-.04-j*.035)/.047);
+  let won=[true,!w.hits,w.kills>=w.goal][j],a=smooth((p-.04-j*.035)/.047);
   c.save();c.translate((j-1)*143,-153);c.globalAlpha=opacity*a;
   c.shadowColor=gold;c.shadowBlur=won?12:0;
   line(won?'★':'☆',0,39+12*Math.sin(pi*a),won?gold:'#6a7a95');
-  c.shadowBlur=0;line(['FINISH','NO DAMAGE',devourer()?'3+ EATEN':'3+ KILLS'][j],32,14,won?white:muted);c.restore()
+  c.shadowBlur=0;line(['FINISH','NO DAMAGE',w.kills+'/'+w.goal+(devourer()?' EATEN':' KILLS')][j],32,14,won?white:muted);c.restore()
  }
  function rule(y){c.fillStyle='#263953';c.fillRect(-215,y,430,1)}
  rule(-99);
@@ -2017,7 +2023,7 @@ path([[0,-.29],[.12,.2],[0,.12],[-.12,.2]],'#123268');circle(0,.01,.052,col)});i
 c.restore();
 if(!menu&&!aftermath){
 $('#life').innerHTML='<small>Hull</small><strong>'+'♥'.repeat(Math.max(0,hp))+'</strong>'+faceLabel();
-$('#depth').innerHTML='<small>Sector '+sectorID()+(fixedRun()?' · Lap '+(cycle+1):'')+'</small>'+(racing?((remaining+' TO GO')+'<span class="track"><i style="width:'+100*hero.z/stage[5]+'%"></i></span><small style="margin:5px 0 0;letter-spacing:0">'+(hits?'Hit':'<strong>★ Clean</strong>')+' · '+(kills>=3?'<strong>★ '+kills+(devourer()?' eaten':' kills')+'</strong>':kills+(devourer()?'/3 eaten':'/3 kills'))+'</small>'):hero.z+' / '+stage[5]);
+$('#depth').innerHTML='<small>Sector '+sectorID()+(fixedRun()?' · Lap '+(cycle+1):'')+'</small>'+(racing?((remaining+' TO GO')+'<span class="track"><i style="width:'+100*hero.z/stage[5]+'%"></i></span><small style="margin:5px 0 0;letter-spacing:0">'+(hits?'Hit':'<strong>★ Clean</strong>')+' · '+(kills>=combatGoal()?'<strong>★ '+kills+(devourer()?' eaten':' kills')+'</strong>':kills+'/'+combatGoal()+(devourer()?' eaten':' kills'))+'</small>'):hero.z+' / '+stage[5]);
 const side=sectorSide(),mult=factors[side];
 $('#score').innerHTML='<small style="letter-spacing:0">Score <b style="color:'+(mult===2?lime:mult>1?'#ffdc59':cyan)+'">'+mult+'×</b></small>'+ String(points).padStart(6,'0')+(racing?'<small style="letter-spacing:0;margin:5px 0 0">'+elapsed.toFixed(1)+' / '+stage[5]+'s</small><small style="color:'+lime+';letter-spacing:0;margin:0">Time +'+timeBonus()+'</small>':'');
 if(devourer())$('#appetite').innerHTML=power>0?'<strong>DEVOUR '+power.toFixed(1)+'s</strong>':'DODGE';
