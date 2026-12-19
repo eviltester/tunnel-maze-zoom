@@ -4,6 +4,8 @@
 
 *If it moves... avoid or destroy. WARP!*
 
+![Tunnel Maze Zoom gameplay in Sector 71, with the ship firing through a rainbow maze while a Devour Pill is active](screenshots/tunnel-maze-zoom.png)
+
 Race through a rotating tunnel maze as the rim closes in behind you. Shoot patrolling aliens, use Devour Pills to eat them, and find a gap in the warp gate.
 
 - **Arcade** has 100 fixed sectors across ten worlds. Each lap gets faster.
