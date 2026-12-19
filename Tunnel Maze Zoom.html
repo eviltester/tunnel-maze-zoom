@@ -200,6 +200,8 @@ header #best small{display:block;color:white;font:800 clamp(11px,1.6vh,17px)/1.3
 #rack button[data-time]::after{position:absolute;right:0;top:0;content:attr(data-time);background:var(--tone);color:#040a1b;text-shadow:none;font:900 10px/1.3 Consolas,monospace;padding:0 2px;border-radius:3px}
 #rack button.charged svg{filter:drop-shadow(0 0 4px var(--tone))}
 
+#credit{position:fixed;bottom:max(.9vh,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#c6daef;text-shadow:0 1px 4px #000,0 0 6px #000;font:600 clamp(10px,2.8vw,14px)/1.2 Arial,sans-serif;letter-spacing:.02em;pointer-events:none}
+@media(orientation:landscape) and (max-height:520px){#credit{left:54%;bottom:2%;font-size:clamp(9px,1.6vw,12px)}}
 </style>
 <canvas></canvas><div id="veil"></div>
 <header><div id="best"></div><button id="sound" title="Sound effects" aria-label="Sound effects"></button></header>
@@ -212,6 +214,7 @@ header #best small{display:block;color:white;font:800 clamp(11px,1.6vh,17px)/1.3
 <div id="extras"><button id="ghostToggle">GHOST ON</button><button id="boardBtn">HIGH SCORES</button></div>
 <button class="go" id="play">START RUN <span>➜</span></button></main>
 <footer><div><kbd>WASD / ↑ ← ↓ →</kbd> Move</div><div><kbd>Space / ZXCVBNM</kbd> Fire</div><div><kbd>Q / FGH / ERTY</kbd> Weapon</div><div><kbd>P</kbd> Pause</div></footer>
+<div id="credit">Game Design 2026 - Alan Richardson - eviltester.com</div>
 <div id="zones" hidden aria-hidden="true"><span data-zone="a"><b><i>←</i>LEFT</b></span><span data-zone="w" class="vertical"><b><i>↑</i>IN</b></span><span data-zone="s" class="vertical"><b>OUT<i>↓</i></b></span><span data-zone="d"><b><i>→</i>RIGHT</b></span></div>
 <section id="hud" hidden><div id="life"></div><div id="depth"></div><div id="score"></div><div id="gun"><span id="appetite"></span><nav id="rack" aria-label="Weapons"></nav><small id="gapTime"></small></div><button id="pause" aria-label="Pause">Ⅱ</button></section>
 <div id="touch" hidden><div><button data-k="a">←</button> <button data-k="w">↑</button> <button data-k="s">↓</button> <button data-k="d">→</button></div><div><button id="swap">Q</button> <button data-k=" ">FIRE</button></div></div>
@@ -781,7 +784,7 @@ function inputMode(touch){
  syncTouchUI()
 }
 window.addEventListener('pointerdown',e=>inputMode(e.pointerType==='touch'),true);
-function screen(home){lastInput=performance.now();restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
+function screen(home){lastInput=performance.now();restartAt=Infinity;document.activeElement.blur();menu=home;paused=false;$('#overlay').hidden=true;for(let s of ['main','header','footer','#credit','#veil'])$(s).hidden=!home;$('#hud').hidden=home;syncTouchUI()}
 function play(){pendingHearts=lifeFlash=0;upgrades=[false,false,false];killChain.best=devourChain.best=0;ammo=capacity.slice();regen=0;runKills=clears=runStars=0;lapStars=lapCount=0;audio();screen(false);level=start;hp=diff===0?5:3;points=weapon=cycle=0;setup();noise(320,.35)}
 $('#play').onclick=play;
 function modal(title,body,ok,fn){document.activeElement.blur();quiet();clearTouches();paused=true;keys={};$('#overlay').hidden=false;$('#title').textContent=title;$('#body').innerHTML=body;$('#ok').textContent=ok;$('#ok').onclick=fn;$('#home').hidden=menu;$('#home').textContent=title==='PAUSED'?'QUIT GAME':'MAIN MENU';$('#overlay').classList.toggle('compact',title==='PAUSED');$('#overlay article').scrollTop=0;if(!usingTouch&&(title==='PAUSED'||title==='GAME OVER'))$('#ok').focus()}
