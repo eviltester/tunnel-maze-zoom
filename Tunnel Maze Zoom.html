@@ -230,6 +230,14 @@ header #best small{display:block;color:white;font:800 clamp(11px,1.6vh,17px)/1.3
 @media(prefers-reduced-motion:reduce){.finale #title,.arrival #title{animation:none}}
 
 body.hideCursor,body.hideCursor *{cursor:none!important}
+#demoBar output:not(:empty){display:inline-block;margin-top:5px;min-width:9em;background:#030819d9;color:var(--accent);padding:4px 10px;border-radius:4px;font:900 clamp(12px,2.3vh,19px) Consolas,monospace;letter-spacing:1px}
+#demoBar output:not(:empty)::after{display:block;content:"";width:var(--time);background:currentColor;height:3px;margin-top:3px;box-shadow:0 0 7px currentColor}
+#demoBar span{padding:0 12px;text-wrap:balance}
+@media(max-height:480px){#demoBar output:not(:empty){margin:0;padding:2px 5px}#demoBar span{margin-top:0}}
+@media(max-height:540px) and (orientation:landscape){
+ #demoBar.picking output:not(:empty){position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;white-space:nowrap}
+ #demoBar.picking{padding:1px 0}
+}
 </style>
 <canvas></canvas><div id="veil"></div>
 <header><div id="best"></div><button id="sound" title="Sound effects" aria-label="Sound effects"></button></header>
@@ -412,7 +420,7 @@ function activatePill(){
   }
   if(o.kind===2||o.kind===5||o.kind===6)o.wait=1
  }
- announce(devourer()?'DEVOUR  •  '+power+'s':refillNova(1)?'DEVOUR  •  NOVA +1':'DEVOUR  •  6s',.8);noise(1250,.32)
+ announce(!devourer()&&refillNova(1)?'DEVOUR PILL  •  NOVA +1':'DEVOUR PILL  •  6s',.8);noise(1250,.32)
 }
 function routeMap(){
  const start=hero.z*N+hero.x;
@@ -485,7 +493,7 @@ const padArt=['M16 29V4M11 11L16 4L21 11M10 26V17M22 26V17','M3 26L12 5L20 25L29
 let pads=[];
 function placePads(count){
  upgrades.fill(false);chargeTime.fill(0);pads=[];$('#pads').replaceChildren();
- if(!launch||!count||devourer()||demo)return;
+ if(!launch||!count||devourer())return;
  // Rotate the first unlocked weapon each sector, keeping its face consistent.
  const first=mod(cycle*100+level-1,3);
  for(const [id,face] of [1,0,3].entries()){
@@ -987,7 +995,7 @@ function complete(){quiet();clearTouches();clears++;warning=Infinity;
 const capacity=[Infinity,6,4],interval=[.16,.29,.62],tones=[cyan,lime,'#fa78ff'];
 let ammo=capacity.slice(),reload=[0,0,0],regen=0;
 const icons=['M16 27V4M9 11L16 4L23 11','M16 27V4M11 9L16 4L21 9M16 18H2L7 13M2 18L7 23M16 18H30L25 13M30 18L25 23','M16 2V30M11 7L16 2L21 7M11 25L16 30L21 25M2 16H30M7 11L2 16L7 21M25 11L30 16L25 21'];
-const info=['Unlimited piercing shots','Six bursts. Recovers one every 1.5 seconds','Four wall-piercing bursts. Collect Nova icons, gold pills or lightning while equipped'];
+const info=['Unlimited piercing shots','Six bursts. Recovers one every 1.5 seconds','Four wall-piercing bursts. Collect Nova icons, Devour Pills or lightning while equipped'];
 const slots=guns.map((name,i)=>{
  let b=document.createElement('button');b.style.setProperty('--tone',tones[i]);b.title=(i+1)+' • '+name+' — '+info[i];
  b.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg><span>'+name.toUpperCase()+'</span><b></b><i><u></u></i>';
@@ -1677,13 +1685,45 @@ function drawPopups(){
  }
  c.restore()
 }
+function updateLesson(){
+ const status=$('#demoBar output'),tip=$('#demoBar span');
+ if(!status)return;
+ let text='',hint=showcase[scene][1],time=0;
+ if(scene===12||scene===13){
+  const streak=scene===12?killChain:devourChain;
+  text=streak.count?'×'+streak.count+'   •   '+points.toLocaleString()+' PTS':streak.best?'BEST ×'+streak.best:scene===12?'100 PTS PER KILL':'250 PTS PER DEVOUR';
+  if(streak.count)time=Math.max(0,(streak.until-elapsed)/streak.window);
+  if(demoAge>3.1)hint=scene===12?'The timer shrinks with each kill. Eating ends the chain.':'Firing ends this chain, even if you miss.'
+ }else if(scene===14){
+  text=!fields[0]?.used?'WATCH THE PINK ARROWS':gravity>0?'GRAVITY REVERSED':'180° FLIP';
+  if(fields[0]?.used)hint='An open path behind you lets gravity pull you back one ring.'
+ }else if(scene===15){
+  text=launch?(aligned()?padNames[aligned().id]+'  •  FIRE':'★ ★ ★   •   3 CHOICES'):'8-WAY NOVA ONLINE';
+  if(demoAge>2)hint=launch?'Rotate to pick one. Fire or wait for launch.':'Earn stars for speed, no damage and meeting your combat goal.'
+ }else if(scene===16){
+  text=boosted(0)?'LASER  •  '+Math.ceil(chargeTime[0])+'s':'PULSE';
+  time=chargeTime[0]/6
+ }else if(scene===18){
+  const side=sectorSide(),factor=factors[side];
+  text=['BOTTOM','RIGHT','TOP','LEFT'][side]+'  ×'+factor+'  •  '+(factor*10)+' PTS';
+  if(demoAge>2)hint='Both sides pay double. The top pays 1.5×.'
+ }else if(scene===17){
+  text='♥ × '+hp+' LIVES';
+  if(demoAge>2.4)hint='Every 40,000 points also adds a life automatically.'
+ }
+ if(status.textContent!==text)status.textContent=text;
+ if(tip.textContent!==hint)tip.textContent=hint;
+ status.style.setProperty('--time',time*100+'%')
+}
+
 function updatePanels(){
+ if(demo&&scene>=12)updateLesson();
  $('#demoBar').hidden=!demo;
  $('#bossHud').hidden=!(boss?.active&&!demo&&!menu&&!warp&&!paused&&!aftermath);
  if(!$('#bossHud').hidden){
   if(devourer()){
    const pill=items.find(o=>o.arena);
-   $('#bossHud span').textContent=power>0?'LINE UP WITH THE CROWN':pill?'GUARDIAN • GET THE GOLD PILL':'NEXT PILL • '+Math.max(0,boss.pillDelay).toFixed(1)+'s';
+   $('#bossHud span').textContent=power>0?'LINE UP WITH THE CORE':pill?'GUARDIAN • GET THE DEVOUR PILL':'NEXT DEVOUR PILL • '+Math.max(0,boss.pillDelay).toFixed(1)+'s';
    $('#bossHud i').style.background=power>0?lime:'#ffdc54';
    $('#bossHud i').style.transform='scaleX('+(power>0?power/6:pill?1:1-boss.pillDelay/3)+')';
    return
@@ -1700,13 +1740,22 @@ const showcase=[
  ['PHANTOM','Slips through solid walls.'],
  ['SPLITTER','Shoot one and two shards break free.'],
  ['TRAPPER','Leaves live mines along its route.'],
- ['GUARDIAN','Dodge the volleys. Break the crown to unlock the warp.'],
- ['POWER PILL','Grab gold, then eat the lime patrol.'],
+ ['GUARDIAN','Dodge the volleys. Break the core to unlock the warp.'],
+ ['DEVOUR PILL','Eat lime enemies for six seconds.'],
  ['TRIDENT','Pick up the green arrows to fire three ways.'],
  ['NOVA','Grab the pink cross to blast through walls.'],
  ['WARP','Follow the green arrows through the last gap.'],
- ['ALIEN NEST','Three hits destroy the nest. Power pills let you eat it.']
+ ['ALIEN NEST','Three hits destroy the nest. Devour Pills let you eat it.'],
+ ['KILL CHAIN','Shoot enemies within two seconds to build a multiplier.',0,6.6,'#ffcc4b'],
+ ['DEVOUR CHAIN','Grab a Devour Pill. Keep eating before the timer runs out.',0,6.6,lime],
+ ['REVERSE GRAVITY','Cross the pink arrows and the maze flips upside down.',0,5.7,'#ff9eee'],
+ ['LAUNCH BOOSTS','Each star adds a choice next launch in Arcade and Endless.',1,7.3,lime],
+ ['LIGHTNING','A bolt boosts your current weapon for six seconds.',0,4.8,'#ef98ff'],
+ ['EXTRA LIVES','Find hidden hearts. Another spawns every 10,000 points.',0,5.4,'#ff83ad'],
+ ['SIDE BONUS','Spark values change as you move around the screen.',0,6.6,cyan]
 ];
+// Mix rules into the enemy reel so each example follows a related encounter.
+const reel=[0,12,1,7,13,2,14,3,15,4,8,5,9,16,11,17,18,6,10];
 let scene=0,sceneX,sceneZ;
 function startDemo(){
  previousMenu=[mode,start,diff];document.body.classList.remove('devourer');
@@ -1714,12 +1763,17 @@ function startDemo(){
 }
 function showScene(index){
  warp=null;document.body.classList.remove("warping");
- scene=index%showcase.length;demoAge=0;start=scene===6?9:scene===10?44:scene===11?10:scene*10;
- play();ignite();ttl=0;
+ scene=index%showcase.length;demoAge=0;start=showcase[scene][2]??(scene===6?9:scene===10?44:scene===11?10:scene*10);
+ play();if(scene!==15)ignite();ttl=0;
  $('#hud').hidden=true;$('#zones').hidden=$('#touch').hidden=true;
  const [name,tip]=showcase[scene],bar=$('#demoBar');
- bar.style.setProperty('--accent',colours[scene]||[lime,cyan,'#ff70ff',lime,'#ff6851'][scene-7]);
- bar.innerHTML='<b>'+name+'</b><span>'+tip+'</span><em></em><i>FIRE OR TAP FOR MAIN MENU</i>';
+ bar.classList.toggle('picking',scene===15);
+ bar.style.setProperty('--accent',showcase[scene][4]||colours[scene]||[lime,cyan,'#ff70ff',lime,'#ff6851'][scene-7]);
+ bar.innerHTML='<b>'+name+'</b><span>'+tip+'</span><em></em><output></output><i>FIRE OR TAP FOR MAIN MENU</i>';
+ if(scene===15){
+  sceneX=hero.x;sceneZ=0;mobs=[];fields=[];portals=[];items=[];boss=null;
+  placePads(3);return
+ }
  // Stage a short encounter in a clear section of the actual sector.
  const x=sceneX=hero.x,z=sceneZ=scene===6?stage[5]-5:scene===10?stage[5]-6:3;
  hero=actor(x,z);cam=z;spin=entryAngle(x);fields=[];portals=[];items=[];mobs=[];hazards=[];
@@ -1756,6 +1810,21 @@ function showScene(index){
   for(const [dx,dz] of [[-3,0],[3,0],[0,3]]){const o=put(dx,dz,2);o.wait=9}
   if(scene===9)for(let j=x-1;j<=x+1;j++)walls[z+1][j].b=true
  }
+ if(scene===13){
+  items.push({x,z:z+1,pill:true});
+  for(let i=2;i<=6;i++){
+   put(0,i,2).wait=9;
+   walls[z+i][x-1].r=walls[z+i][x].r=true;
+   walls[z+i-1][x].b=walls[z+i][x].b=true
+  }
+ }
+ if(scene===14)fields.push({type:'flip',z:z+2,x,used:false});
+ if(scene===16){items.push({x,z:z+1,bolt:true});walls[z+2][x].b=true;put(0,4,0)}
+ if(scene===18){
+  for(const cell of walls[z])cell.r=false;
+  for(let i=1;i<=24;i++)items.push({x:mod(x+i,N),z})
+ }
+ if(scene===17)items.push({x,z:z+1,heart:true});
  if(scene===11)installGenerator(0,x,z+2);
  if(scene===10)for(let j=x-4;j<=x+4;j++)walls[stage[5]-1][j].b=j!==x
 }
@@ -1774,19 +1843,59 @@ window.addEventListener('pointerdown',wake,true);
 window.addEventListener('wheel',()=>{lastInput=performance.now()},{passive:true});
 function driveDemo(dt){
  demoAge+=dt;
- const duration=scene===6?6:scene===10?4:4.6;
- if(demoAge>=duration||crash||aftermath){showScene(scene+1);return}
+ const duration=showcase[scene][3]??(scene===6?6:scene===10?4:4.6);
+ if(demoAge>=duration||crash||aftermath){showScene(reel[(reel.indexOf(scene)+1)%reel.length]);return}
  $('#demoBar em').style.transform='scaleX('+(demoAge/duration)+')';
  if(warp)return;
  const a=demoAge,x=sceneX,z=sceneZ;
- keys={};shield=0;rimDepth=z-10;spin=entryAngle(x)+.075*Math.sin(a*1.1);
+ keys={};shield=0;rimDepth=z-10;
+ if(scene!==14&&scene!==15)spin=entryAngle(x)+.075*Math.sin(a*1.1);
+ // The launch scene uses the normal selector and equips a real sector boost.
+ if(scene===15){
+  if(launch){
+   const target=pads.find(p=>p.id===2);
+   if(a>2.1&&a<4.1&&hero.x!==target.x&&launch.delay<=0)rotateEntry(1);
+   if(a>=4.3)ignite()
+  }else keys[' ']=a<6.4;
+  return
+ }
+ if(scene===12){
+  // Each incoming sentry crosses the firing lane a little sooner.
+  const startTimes=[.28,1.62,2.77,3.74,4.55];
+  for(let i=0;i<startTimes.length;i++){
+   const u=a-startTimes[i];
+   if(u>=0&&u<dt){
+    const sign=i%2?1:-1,enemy=equip(actor(x+sign,z+2),0);
+    step(enemy,sign===1?'a':'d');mobs.push(enemy)
+   }
+   if(u>.26&&u<.38)keys[' ']=true
+  }
+ }
+ if(scene===13){
+  if(a>.55&&hero.Z===z)keys.w=true;
+  for(const [i,when] of [1.5,2.55,3.48,4.29,5].entries()){
+   if(a>when&&hero.Z===z+i+1){
+    walls[z+i+1][x].b=false;keys.w=true
+   }
+  }
+ }
+ if(scene===14){
+  keys.w=(a>.85&&a<2&&hero.Z<z+2)||(a>3.7&&hero.Z<z+5)
+ }
+ if(scene===18)keys.d=a>.8&&mod(hero.X-x,N)<24;
+ if(scene===16||scene===17){
+  if(a>1.05&&hero.Z===z)keys.w=true;
+  if(scene===16)keys[' ']=a>1.75&&a<3.75
+ }
+
+
  const side=n=>{if(hero.X!==x+n)keys[hero.X<x+n?'d':'a']=true};
  if(scene===0)keys[' ']=a>1.35&&a<2.4;
  if(scene===1)side(a<2?2:-2);
- if(scene===2)side(a<.66?0:2);
+ if(scene===2){side(a<.66?0:2);if(a>2.1&&hero.Z===z)keys.w=true}
  if(scene===3||scene===5)side(a<2?-1:1);
- if(scene===4)keys[' ']=a>1.12&&a<1.23;
- if(scene===6){side(a<.9?0:a<2?2:0);keys[' ']=a>2.2&&!!boss}
+ if(scene===4){keys[' ']=a>1.12&&a<1.23;if(a>2)side(2)}
+ if(scene===6){side(a<.8?0:a<1.42?2:4);keys[' ']=a>2.08&&!!boss}
  if(scene===7){
   if(a>1&&hero.Z===z)keys.w=true;
   if(a>2){walls[z+1][x].b=false;keys.w=hero.Z<z+5}
@@ -2136,10 +2245,10 @@ function drawWarp(w){
  const data=[['TIME',w.seconds+'s'],['TARGET',w.par+'s'],[w.record?'NEW BEST':mode===1?'BEST / '+w.par+' RINGS':'BEST',w.personal+'s']];
  data.forEach(([tag,val],j)=>{c.globalAlpha=opacity*smooth((p-.1)/.055);print(tag,(j-1)*143,-77,14,muted);print(val,(j-1)*143,-51,23,j==2?gold:white)});
  rule(-30);
- let rows=[['Time bonus',w.speedBonus,cyan],['Clear + stars',w.bonus-w.speedBonus,gold],[devourer()?'Enemies eaten   '+w.eaten:'Enemies    '+(w.kills-w.eaten)+' shot / '+w.eaten+' eaten',(w.kills-w.eaten)*100+w.eaten*250,white],[w.sparks+' sparks / '+w.pills+' pills / '+w.bolts+(devourer()?' bolts':' supplies'),w.sparks*10+w.pills*50+w.boltPoints,white],['Side multiplier bonus',w.sideBonus,lime],['Combos + special bonuses',w.extraScore,gold]];
+ let rows=[['Time bonus',w.speedBonus,cyan],['Clear + stars',w.bonus-w.speedBonus,gold],[devourer()?'Enemies eaten   '+w.eaten:'Enemies    '+(w.kills-w.eaten)+' shot / '+w.eaten+' eaten',(w.kills-w.eaten)*100+w.eaten*250,white],[w.sparks+' sparks / '+w.pills+' Devour Pills / '+w.bolts+(devourer()?' bolts':' supplies'),w.sparks*10+w.pills*50+w.boltPoints,white],['Side multiplier bonus',w.sideBonus,lime],['Combos + special bonuses',w.extraScore,gold]];
  rows.forEach(([label,value,col],j)=>{
   let start=.13+j*.026,y=-17+21*j,a=smooth((p-start)/.045);
-  c.globalAlpha=opacity*a;print(label,-210-(1-a)*24,y,16,col,'bold ','left');print('+'+count(value,start),210,y,19,col,'bold ','right')
+  c.globalAlpha=opacity*a;print(label,-210-(1-a)*24,y,label.length>36?13:16,col,'bold ','left');print('+'+count(value,start),210,y,19,col,'bold ','right')
  });
  c.globalAlpha=opacity;rule(110);
  c.globalAlpha=opacity*smooth((p-.24)/.055);
@@ -2175,9 +2284,18 @@ function drawEnemy(o){
   body([[-.34,-.27],[.34,-.27],[.34,.19],[.12,.19],[.12,.4],[-.12,.4],[-.12,.19],[-.34,.19]]);
   eye(.17);c.fillStyle=ink;c.fillRect(-.06,.23,.12,.16)
  }else if(id===3){
-  c.globalAlpha=o.blink>0?.5:1;
-  body([[-.35,-.34],[-.12,-.2],[0,-.36],[.12,-.2],[.35,-.34],[.31,.13],[.17,.3],[-.17,.3],[-.31,.13]]);
-  for(let x of [-.135,.135]){circle(x,.05,.094,ink);circle(x,.05,.046,'white')}
+  // A swept delta with detached fins that separate when phasing.
+  const shift=o.blink>0?.14:.035+.022*Math.sin(t*6);
+  c.globalAlpha=o.blink>0?.65:1;
+  for(const sign of [-1,1]){
+   c.save();c.scale(sign,1);
+   body([[.03,.29],[.52,-.14],[.34,-.09],[.12,-.25]]);
+   path([[.2,-.23-shift],[.52,-.19-shift],[.29,-.34-shift]],edible?lime:'#adfaff');
+   c.restore()
+  }
+  body([[0,.47],[.145,-.07],[0,-.39],[-.145,-.07]]);
+  path([[0,.27],[.068,-.07],[0,-.18],[-.068,-.07]],ink);
+  path([[-.035,-.35],[0,-.55],[.035,-.35]],'white')
  }else if(id===4||id===7){
   body([[0,-.4],[.39,0],[0,.4],[-.39,0]]);
   path([[-.02,-.34],[.085,-.05],[0,.02],[.06,.32],[-.09,.02],[0,-.05]],ink);
@@ -2186,9 +2304,23 @@ function drawEnemy(o){
   for(let i=0;i<4;i++){c.rotate(pi/2);body([[-.21,.12],[0,.42],[.21,.12]])}
   circle(0,0,.23,col);eye(.17)
  }else if(id===6){
-  body([[-.46,-.38],[-.18,-.2],[0,-.46],[.18,-.2],[.46,-.38],[.36,.21],[.18,.38],[-.18,.38],[-.36,.21]]);
-  path([[-.31,-.14],[.31,-.14],[.21,.15],[-.21,.15]],ink);
-  for(let x of [-.12,.12])circle(x,0,.074,'#ffff87');
+  // Armoured gyroscope. The three outer vanes rotate around the reactor.
+  c.save();c.rotate(t*(o.hull<=o.max/2?1.65:.85));
+  for(let i=0;i<3;i++){
+   c.rotate(2*pi/3);
+   body([[-.35,-.22],[-.16,-.48],[.25,-.46],[.4,-.32],[.08,-.32],[-.1,-.22]]);
+   path([[-.19,-.36],[-.12,-.425],[.17,-.405],[.04,-.365]],ink);
+   path([[.24,-.27],[.42,-.23],[.32,-.12]],edible?lime:'#ffc946')
+  }
+  c.restore();
+  circle(0,0,.305,ink);c.lineWidth=.048;c.strokeStyle=col;c.stroke();
+  c.save();c.rotate(-t*1.75);
+  for(let j=0;j<4;j++){
+   c.rotate(pi/2);path([[-.085,-.24],[.085,-.24],[0,-.15]],col)
+  }
+  c.restore();
+  glow(0,0,.23,col);circle(0,0,.125+.022*Math.sin(t*9),edible?lime:'#ffcc50');
+  circle(0,0,.073,'white');
   if(!devourer())for(let i=0;i<5;i++){c.fillStyle=i<5*o.hull/(o.max||5)?'white':ink;c.fillRect(-.36+i*.15,-.6,.12,.073)}
  }else{
   body([[-.38,-.28],[-.15,-.18],[.15,-.18],[.38,-.28],[.32,.1],[.17,.28],[0,.19],[-.17,.28],[-.32,.1]]);
@@ -2363,7 +2495,7 @@ function drawFrame(){
  if(finale)tickFinale();
  updateCursor();
  updatePanels();$('#zones').classList.toggle('choosing',!!launch);
- $('#launch').hidden=!launch||!!warp||paused;
+ $('#launch').hidden=!launch||!!warp||paused||demo;
  if(launch&&!warp&&!paused){
   $('#entryFace').innerHTML=faceLabel();$('#count b').textContent=Math.ceil(launch.left-1e-8);
   $('#count').style.setProperty('--left',launch.left*20+'%')
@@ -2374,6 +2506,7 @@ c.fillStyle='#020510';c.fillRect(0,0,W,H);
 let portrait=W<=H;
 c.save();c.translate(menu?portrait?W/2:W*.708:W/2,menu?portrait?H*.19:H*.49:H*.5);
 R=menu?portrait?S*.36:Math.min(W*.229,H*.36):S*.32/Math.max(1,Math.abs(Math.cos(spin))+Math.abs(Math.sin(spin))-.13);
+if(demo&&launch&&H<=800)R*=.80;
 showPads();
 if(warp){
  let scale=warp.entered?.08+.92*smooth((warp.p-.72)/.28):1+5*smooth(warp.p/.34);
